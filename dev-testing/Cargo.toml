@@ -36,7 +36,7 @@ opt-level = "s"
                                           
 #in stm32f0xx-haljust making embedded-hal = 1.0, instead of embedded-hal-1 = 1.0 does not work.
 stm32f0xx-hal = { git = "https://github.com/stm32-rs/stm32f0xx-hal", optional = true }
-#stm32f1xx-hal = { version = "0.10.0", optional = true }                               #does not export eh
+#stm32f1xx-hal = { version = "0.11.0", optional = true }                  #does not export eh (also 0.10.0)
 stm32f1xx-hal = { git = "https://github.com/stm32-rs/stm32f1xx-hal", optional = true } #exports eh
 stm32f3xx-hal = { git = "https://github.com/stm32-rs/stm32f3xx-hal", optional = true }
 #stm32f4xx-hal = { version = "0.22.1", optional = true }                                # .split()
@@ -105,7 +105,7 @@ ds18b20         = { git = "https://github.com/fuchsnj/ds18b20" }
 
 # examples/driver-examples/
 mcp4x           = { git = "https://github.com/eldruin/mcp4x-rs" }# mcp4x = "0.1"
-#ad983x          = { git = "https://github.com/eldruin/ad983x-rs" }  # CONFLICT needs embedded-hal = "=1.0.0-alpha.8 but stm32f4xx-hal wants 11
+ad983x          = { git = "https://github.com/eldruin/ad983x-rs" }  # CONFLICT needs embedded-hal = "=1.0.0-alpha.8 but stm32f4xx-hal wants 11
 ads1x1x         = { git = "https://github.com/eldruin/ads1x1x-rs" }
 bmi160          = { git = "https://github.com/eldruin/bmi160-rs" }
 ds1307          = { git = "https://github.com/eldruin/ds1307-rs" }

@@ -43,7 +43,7 @@ use embedded_hal::delay::DelayNs;
 // 4. See Note of Interest above.
 
 
-// see also src/led.rs. The trait is defined here so example is self contained.
+// see also src/setup/led.rs. The trait is defined here so example is self contained.
 use embedded_hal::digital::OutputPin;
 use embedded_hal;
 
