@@ -346,17 +346,17 @@ jobs:
       - name: Example ina219-display
         run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example ina219-display
 
-#      - name: Example vl53lox-display
-#        run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example vl53lox-display
-#
+      - name: Example vl53lox-display
+        run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example vl53lox-display
+
       - name: Example hdc1080-display
         run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example hdc1080-display
 
 #      - name: Example mlx9064x
 #        run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example mlx9064x
-#
-#      - name: Example xca9548a-aht20-bl
-#        run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example xca9548a-aht20-bl
+
+      - name: Example xca9548a-aht20-bl
+        run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example xca9548a-aht20-bl
 
       - name: Example xca9548a-aht20-em
         run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example xca9548a-aht20-em
@@ -367,14 +367,14 @@ jobs:
 
      #####  sx127x examples  #####
 
-#     - name: sx127x lora_spi_send
-#       run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example lora_spi_send
+     - name: sx127x lora_spi_send
+       run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example lora_spi_send
 
-#     - name: sx127x lora_spi_receive
-#       run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example lora_spi_receive
+     - name: sx127x lora_spi_receive
+       run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example lora_spi_receive
 
-#     - name: sx127x lora_spi_gps
-#       run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example lora_spi_gps
+     - name: sx127x lora_spi_gps
+       run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example lora_spi_gps
 
 
       #####  project examples   #####
@@ -640,19 +640,18 @@ jobs:
 
         eg:  [aht20-bl-semi,    aht20-em-semi,  aht20-dr-semi,   sht30-em-semi, shtc3-semi,   
               aht10-aht30-semi,  aht20-aht30-semi,  aht25-aht30-semi,  aht30-aht30-semi,  aht40-aht30-semi,  
-              aht10-display,           aht20-display,       
+              aht10-display,           aht20-display,       aht20-display-nodelay,  
               ds18b20,                 hdc1080-display,
               htu2xd-display,          ads_ina_ssd,      
               vl53lox-display,         ens160-co2-voc-iaq-display,
-              ina219-display,         
+              ina219-display,         ad9833-midi-player,               mlx9064x,
               iaq_ens160aht21_display, one_wire_bus_find_devices,        onewire,
               xca9548a-aht20-bl, xca9548a-aht20-em, xca9548a-aht20-dr,  xca9548a_hdc2080,
              ]
              
-             #   mlx9064x,  aht20-display-nodelay,   #ad9833-midi-player,      
 
         brd: [bluepill, blackpill-stm32f401, weact-stm32g474, devEBox-stm32h750]  
-        #brd: [discovery-stm32f303]  #   matrix expansion cannot exced 256
+        #brd: [discovery-stm32f303]  #   matrix expansion cannot exceed 256
 
         #NB sections in brd above must be one-to-one with brd: below or matrix is messed up
         include:
