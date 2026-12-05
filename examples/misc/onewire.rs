@@ -21,7 +21,7 @@ use cortex_m_rt::entry;
 
 use embedded_hal::delay::DelayNs;
 use onewire;
-use onewire::OpenDrainOutput;
+//use onewire::OpenDrainOutput;
 
 use rust_integration_testing_of_examples::setup;
 use rust_integration_testing_of_examples::setup::{Peripherals};

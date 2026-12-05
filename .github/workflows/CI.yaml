@@ -30,15 +30,15 @@ jobs:
 # The   hal-testing   uses the release versions of the driver crate and the git version of the HAL crate.
 # The   dev-testing   uses git versions of both the driver crate and the HAL crate.
 
-#################################################################################################
-#################################################################################################
-#################################################################################################
+# ################################################################################################
+# ################################################################################################
+# ################################################################################################
 
   boards:
     name: CI
     runs-on: ubuntu-latest
     continue-on-error: true
-    #fail-fast: false
+    # fail-fast: false
     strategy:
       matrix:        
         brd: [bluepill,       discovery-stm32f303, blackpill-stm32f401, blackpill-stm32f411, none-stm32f769, 
@@ -46,23 +46,23 @@ jobs:
               devEBox-stm32h750,  
               none-stm32l0x2,      discovery-stm32l100, heltec-lora-node151,  none-stm32l422,
               none-stm32f100, none-stm32f101,      none-stm32f030,      ]
-        #brd: [bluepill,       discovery-stm32f303, blackpill-stm32f401, blackpill-stm32f411, 
+        # brd: [bluepill,       discovery-stm32f303, blackpill-stm32f401, blackpill-stm32f411, 
         #      none-stm32f769, devEBox-stm32h750, devEBox-stm32h743, none-stm32h742,      discovery-stm32l100, heltec-lora-node151,  none-stm32l422,
         #      none-stm32f100, none-stm32f101,      none-stm32f030,       none-stm32l0x2 ]
-        #NB sections in brd above must be one-to-one with brd: below or matrix is messed up
+        # NB sections in brd above must be one-to-one with brd: below or matrix is messed up
         
         #  none-stm32f042,  always fails because it does not have 3 usarts
         #  stm32fxx_hal does not have adc support enabled for stm32f722. Switched to stm32f769
 
         # Until things are more stable everything but dev-testing is failing.
-        #stg: [release-testing, driver-testing, hal-testing, dev-testing ]
-        #stg: [release-testing, dev-testing ]
+        # stg: [release-testing, driver-testing, hal-testing, dev-testing ]
+        # stg: [release-testing, dev-testing ]
         stg: [dev-testing ]
         include:
-           #- brd: "none-stm32f042"  
-           #  mcu:  stm32f042
-           #  hal: "stm32f0xx"
-           #  trg: "thumbv6m-none-eabi"
+           # - brd: "none-stm32f042"  
+           #   mcu:  stm32f042
+           #   hal: "stm32f0xx"
+           #   trg: "thumbv6m-none-eabi"
            - brd: "none-stm32f030"
              mcu:  stm32f030xc
              hal: "stm32f0xx"
@@ -134,7 +134,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-      #see https://github.com/dtolnay/rust-toolchain/
+      # see https://github.com/dtolnay/rust-toolchain/
       #          ...  rust-toolchain@ [stable nightly ]
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -151,26 +151,18 @@ jobs:
             target
 
       - name: tree
-        #--manifest-path to find Caro.toml.      
+        # --manifest-path to find Caro.toml.      
         run: cargo  tree   --manifest-path ${{ matrix.stg }}/Cargo.toml 
 
       - name: old_hal_tree
-        #--manifest-path to find Caro.toml.      
+        # --manifest-path to find Caro.toml.      
         run: cargo  tree   --manifest-path ${{ matrix.stg }}/Cargo.toml  -i embedded-hal@0.2.7
 
       - name: Build
         run: cargo build   --manifest-path ${{ matrix.stg }}/Cargo.toml --no-default-features --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }}
 
-#  Examples were previously specified as follows, but actions-rs seems no longer maintained and uses deprecated code.
-#  Use-cross is not needed for build and is removed, but may be needed for linking.
-#      - name: Example xxx
-#        uses: actions-rs/cargo@v1
-#        with:
-#          command: build
-#          args:  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example xxx
-#
 
-      ##### misc  #####
+      # #### misc  #####
 
       - name: Example blink
         run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example blink
@@ -208,17 +200,17 @@ jobs:
       - name: Example oled_dht
         run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example oled_dht
 
-#      - name: Example onewire
-#        run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example onewire
+      - name: Example onewire
+        run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example onewire
 
-#      - name: Example one_wire_bus_find_devices
-#        run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example one_wire_bus_find_devices
+      - name: Example one_wire_bus_find_devices
+        run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example one_wire_bus_find_devices
 
       - name: Example ds18b20
         run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example ds18b20
 
 
-      ##### driver-examples  #####
+      # #### driver-examples  #####
 
       - name: Example ad9833-midi-player
         run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example ad9833-midi-player
@@ -365,16 +357,16 @@ jobs:
         run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example xca9548a-aht20-dr
 
 
-     #####  sx127x examples  #####
+      #####  sx127x examples  #####
 
-     - name: sx127x lora_spi_send
-       run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example lora_spi_send
+      - name: Example sx127x lora_spi_send
+        run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example lora_spi_send
 
-     - name: sx127x lora_spi_receive
-       run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example lora_spi_receive
+      - name: Example sx127x lora_spi_receive
+        run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example lora_spi_receive
 
-     - name: sx127x lora_spi_gps
-       run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example lora_spi_gps
+      - name: Example sx127x lora_spi_gps
+        run: cargo build  --manifest-path  ${{ matrix.stg }}/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example lora_spi_gps
 
 
       #####  project examples   #####
@@ -484,7 +476,7 @@ jobs:
       - name: Build
         run: cargo build   --manifest-path dev-testing/Cargo.toml --no-default-features --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }}
 
-      - name: Build example 
+      - name: Build example
         run: cargo build  --manifest-path  dev-testing/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example ${{ matrix.eg }}
 
 #################################################################################################
@@ -558,7 +550,7 @@ jobs:
       - name: Build
         run: cargo build   --manifest-path dev-testing/Cargo.toml --no-default-features --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }}
 
-      - name: Build example 
+      - name: Build example
         run: cargo build  --manifest-path  dev-testing/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example ${{ matrix.eg }}
 
 #################################################################################################
@@ -602,10 +594,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-      #previously  uses: actions-rs/toolchain@v1
+      # previously  uses: actions-rs/toolchain@v1
       - uses: dtolnay/rust-toolchain@stable
         with:
-          #profile: minimal
+          # profile: minimal
           toolchain: nightly
           target: ${{ matrix.trg }}
     
@@ -624,7 +616,7 @@ jobs:
       - name: Build
         run: cargo build   --manifest-path dev-testing/Cargo.toml --no-default-features --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }}
 
-      - name: Build example 
+      - name: Build example
         run: cargo build  --manifest-path  dev-testing/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example ${{ matrix.eg }}
 
 
@@ -638,11 +630,11 @@ jobs:
     strategy:
       matrix:
 
-        eg:  [aht20-bl-semi,    aht20-em-semi,  aht20-dr-semi,   sht30-em-semi, shtc3-semi,   
-              aht10-aht30-semi,  aht20-aht30-semi,  aht25-aht30-semi,  aht30-aht30-semi,  aht40-aht30-semi,  
-              aht10-display,           aht20-display,       aht20-display-nodelay,  
+        eg:  [aht20-bl-semi,    aht20-em-semi,  aht20-dr-semi,   sht30-em-semi, shtc3-semi,
+              aht10-aht30-semi,  aht20-aht30-semi,  aht25-aht30-semi,  aht30-aht30-semi,  aht40-aht30-semi,
+              aht10-display,           aht20-display,       aht20-display-nodelay,
               ds18b20,                 hdc1080-display,
-              htu2xd-display,          ads_ina_ssd,      
+              htu2xd-display,          ads_ina_ssd,
               vl53lox-display,         ens160-co2-voc-iaq-display,
               ina219-display,         ad9833-midi-player,               mlx9064x,
               iaq_ens160aht21_display, one_wire_bus_find_devices,        onewire,
@@ -656,23 +648,23 @@ jobs:
         #NB sections in brd above must be one-to-one with brd: below or matrix is messed up
         include:
            - brd: "bluepill"
-             mcu:  stm32f103
+             mcu: stm32f103
              hal: "stm32f1xx"
              trg: "thumbv7m-none-eabi"
            - brd: "blackpill-stm32f401"
-             mcu:  stm32f401
+             mcu: stm32f401
              hal: "stm32f4xx"
              trg: "thumbv7em-none-eabihf"
         #   - brd: "discovery-stm32f303"
-        #     mcu:  stm32f303xc
+        #     mcu: stm32f303xc
         #     hal: "stm32f3xx"
         #     trg: "thumbv7em-none-eabihf"
            - brd: "weact-stm32g474"
-             mcu:  stm32g474xE
+             mcu: stm32g474xE
              hal: "stm32g4xx"
              trg: "thumbv7em-none-eabihf"
            - brd: "devEBox-stm32h750"
-             mcu:  stm32h750             
+             mcu: stm32h750             
              hal: "stm32h7xx"
              trg: "thumbv7em-none-eabihf"
 
@@ -700,11 +692,11 @@ jobs:
       - name: Build
         run: cargo build   --manifest-path dev-testing/Cargo.toml --no-default-features --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }}
 
-      - name: Build example 
+      - name: Build example
         run: cargo build  --manifest-path  dev-testing/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example ${{ matrix.eg }}
 
-#################################################################################################
-#################################################################################################
+  # ################################################################################################
+  # ################################################################################################
 
 
   ProjExamples:
@@ -714,45 +706,44 @@ jobs:
     strategy:
       matrix:
 
-        eg:  [iaq_ens160aht21_display, temperature-display_4jst, temperature-display_no-rtic,
-             ]
+        eg: [iaq_ens160aht21_display, temperature-display_4jst, temperature-display_no-rtic]
 
-        brd: [bluepill, blackpill-stm32f401, weact-stm32g474, devEBox-stm32h750]  
-        #brd: [discovery-stm32f303]  #   matrix expansion cannot exced 256
+        brd: [bluepill, blackpill-stm32f401, weact-stm32g474, devEBox-stm32h750]
+        # brd: [discovery-stm32f303]  #   matrix expansion cannot exced 256
 
-        #NB sections in brd above must be one-to-one with brd: below or matrix is messed up
+        # NB sections in brd above must be one-to-one with brd: below or matrix is messed up
         include:
-           - brd: "bluepill"
-             mcu:  stm32f103
-             hal: "stm32f1xx"
-             trg: "thumbv7m-none-eabi"
-           - brd: "blackpill-stm32f401"
-             mcu:  stm32f401
-             hal: "stm32f4xx"
-             trg: "thumbv7em-none-eabihf"
-        #   - brd: "discovery-stm32f303"
-        #     mcu:  stm32f303xc
-        #     hal: "stm32f3xx"
-        #     trg: "thumbv7em-none-eabihf"
-           - brd: "weact-stm32g474"
-             mcu:  stm32g474xE
-             hal: "stm32g4xx"
-             trg: "thumbv7em-none-eabihf"
-           - brd: "devEBox-stm32h750"
-             mcu:  stm32h750             
-             hal: "stm32h7xx"
-             trg: "thumbv7em-none-eabihf"
+          - brd: "bluepill"
+            mcu: stm32f103
+            hal: "stm32f1xx"
+            trg: "thumbv7m-none-eabi"
+          - brd: "blackpill-stm32f401"
+            mcu: stm32f401
+            hal: "stm32f4xx"
+            trg: "thumbv7em-none-eabihf"
+          #  - brd: "discovery-stm32f303"
+          #    mcu: stm32f303xc
+          #    hal: "stm32f3xx"
+          #    trg: "thumbv7em-none-eabihf"
+          - brd: "weact-stm32g474"
+            mcu: stm32g474xE
+            hal: "stm32g4xx"
+            trg: "thumbv7em-none-eabihf"
+          - brd: "devEBox-stm32h750"
+            mcu: stm32h750             
+            hal: "stm32h7xx"
+            trg: "thumbv7em-none-eabihf"
 
     steps:
       - uses: actions/checkout@v7
-      #previously  uses: actions-rs/toolchain@v1, v3
+      # previously  uses: actions-rs/toolchain@v1, v3
       - uses: dtolnay/rust-toolchain@stable
         with:
-          #profile: minimal
+          # profile: minimal
           toolchain: nightly
           target: ${{ matrix.trg }}
-    
-      - name: Configure caching 
+
+      - name: Configure caching
         uses: actions/cache@v3
         with:
           key: ${{ matrix.brd }}
@@ -761,15 +752,14 @@ jobs:
             target
 
       - name: tree
-        #--manifest-path to find Caro.toml.      
-        run: cargo tree  --manifest-path dev-testing/Cargo.toml 
+        # --manifest-path to find Caro.toml.
+        run: cargo tree  --manifest-path dev-testing/Cargo.toml
 
       - name: Build
         run: cargo build   --manifest-path dev-testing/Cargo.toml --no-default-features --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }}
 
-      - name: Build example 
+      - name: Build example
         run: cargo build  --manifest-path  dev-testing/Cargo.toml  --release --target ${{ matrix.trg }} --features ${{ matrix.hal }},${{ matrix.mcu }} --example ${{ matrix.eg }}
 
-#################################################################################################
-#################################################################################################
-
+  # ################################################################################################
+  # ################################################################################################
