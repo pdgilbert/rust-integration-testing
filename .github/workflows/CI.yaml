@@ -133,9 +133,10 @@ jobs:
              trg: "thumbv7em-none-eabi"
 
     steps:
-      - uses: actions/checkout@v3
-      #- uses: dtolnay/rust-toolchain@stable
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: actions/checkout@v7
+      #see https://github.com/dtolnay/rust-toolchain/
+      #          ...  rust-toolchain@ [stable nightly ]
+      - uses: dtolnay/rust-toolchain@stable
         with:
           #profile: minimal
           toolchain: nightly
@@ -460,9 +461,9 @@ jobs:
              trg: "thumbv7em-none-eabihf"
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
       #previously  uses: actions-rs/toolchain@v1
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@stable
         with:
           #profile: minimal
           toolchain: nightly
@@ -534,9 +535,9 @@ jobs:
              trg: "thumbv7em-none-eabihf"
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
       #previously  uses: actions-rs/toolchain@v1
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@stable
         with:
           #profile: minimal
           toolchain: nightly
@@ -600,9 +601,9 @@ jobs:
              trg: "thumbv7em-none-eabihf"
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
       #previously  uses: actions-rs/toolchain@v1
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@stable
         with:
           #profile: minimal
           toolchain: nightly
@@ -677,9 +678,9 @@ jobs:
              trg: "thumbv7em-none-eabihf"
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
       #previously  uses: actions-rs/toolchain@v1
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@stable
         with:
           #profile: minimal
           toolchain: nightly
@@ -744,9 +745,9 @@ jobs:
              trg: "thumbv7em-none-eabihf"
 
     steps:
-      - uses: actions/checkout@v3
-      #previously  uses: actions-rs/toolchain@v1
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: actions/checkout@v7
+      #previously  uses: actions-rs/toolchain@v1, v3
+      - uses: dtolnay/rust-toolchain@stable
         with:
           #profile: minimal
           toolchain: nightly
