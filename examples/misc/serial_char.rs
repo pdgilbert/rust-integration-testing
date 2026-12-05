@@ -3,7 +3,7 @@
 //!     tx2 to rx3 is working but tx3 to rx2 gives rx2.read error Framing.
 
 //! FAILS TO COMPILE WITH stm32f4xx_hal. See
-//! https://github.com/stm32-rs/stm32f4xx-hal/issues/721
+//! https://github.com/stm32-rs/stm32f4xx-hal/issues/881 (and 721)
 
 //! Serial interface test writing a single character between two usarts and
 //! echo to the computer consol connected by usb-ttl dongle on another usart.

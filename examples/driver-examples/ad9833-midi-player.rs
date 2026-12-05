@@ -34,6 +34,9 @@
 
 use ad983x::{Ad983x, FrequencyRegister, MODE};
 
+pub use embedded_hal::delay::DelayNs;
+use embedded_hal_bus::spi::ExclusiveDevice;
+
 use cortex_m_rt::entry;
 
 use libm;
@@ -47,7 +50,7 @@ pub trait LED {
     fn off(&mut self) -> ();
 
     // default methods
-    fn blink(&mut self, time: u16, delay: &mut Delay) -> () {
+    fn blink(&mut self, time: u32, delay: &mut impl DelayNs) -> () {
         self.on();
         delay.delay_ms(time);
         self.off()
@@ -114,51 +117,14 @@ fn setup() -> (
 
 #[cfg(feature = "stm32f1xx")]
 use stm32f1xx_hal::{
-    timer::SysDelay as Delay,
     gpio::{gpioa::PA4, gpioc::PC13, Output, PushPull},
     pac::{CorePeripherals, Peripherals, SPI1},
+    rcc::Config,
     prelude::*,
-    spi::{Pins, Spi, Spi1NoRemap},
+    spi::{Spi, },
 };
 
 #[cfg(feature = "stm32f1xx")]
-fn setup() -> (
-    Spi<SPI1, Spi1NoRemap, impl Pins<Spi1NoRemap>, u8>,
-    PA4<Output<PushPull>>,
-    impl LED,
-    Delay,
-) {
-    let cp = CorePeripherals::take().unwrap();
-    let dp = Peripherals::take().unwrap();
-
-    let mut flash = dp.FLASH.constrain();
-    let rcc = dp.RCC.constrain();
-
-    let clocks = rcc.cfgr.freeze(&mut flash.acr);
-
-    let mut afio = dp.AFIO.constrain();
-    let mut gpioa = dp.GPIOA.split();
-
-    // SPI1
-    let sck = gpioa.pa5.into_alternate_push_pull(&mut gpioa.crl);
-    let miso = gpioa.pa6;
-    let mosi = gpioa.pa7.into_alternate_push_pull(&mut gpioa.crl);
-    let mut cs = gpioa.pa4.into_push_pull_output(&mut gpioa.crl);
-
-    let spi = Spi::spi1(
-        dp.SPI1,
-        (sck, miso, mosi),
-        &mut afio.mapr,
-        MODE,
-        1_u32.MHz(),
-        clocks,
-    );
-
-    cs.set_high();
-
-    let mut gpioc = dp.GPIOC.split();
-    let led = gpioc.pc13.into_push_pull_output(&mut gpioc.crh);
-
     impl LED for PC13<Output<PushPull>> {
         fn on(&mut self) -> () {
             self.set_low()
@@ -168,9 +134,44 @@ fn setup() -> (
         }
     }
 
-    let delay = cp.SYST.delay(&clocks);
+#[cfg(feature = "stm32f1xx")]
+fn setup() -> (
+    Spi<SPI1, u8>,
+    PA4<Output<PushPull>>,
+    impl LED,
+    impl DelayNs,
+    impl DelayNs,
+) {
+    let cp = CorePeripherals::take().unwrap();
+    let dp = Peripherals::take().unwrap();
 
-    (spi, cs, led, delay)
+    let mut rcc = dp.RCC.constrain().freeze(Config::hsi(), &mut dp.FLASH.constrain().acr);
+
+    let mut gpioa = dp.GPIOA.split(&mut rcc);
+
+    // SPI1
+    let sck = gpioa.pa5.into_alternate_push_pull(&mut gpioa.crl);
+    let miso = gpioa.pa6;
+    let mosi = gpioa.pa7.into_alternate_push_pull(&mut gpioa.crl);
+
+    let mut cs = gpioa.pa4.into_push_pull_output(&mut gpioa.crl);
+    cs.set_high();
+
+    let spi =  dp.SPI1
+        .spi((Some(sck), Some(miso), Some(mosi)),
+        MODE.into(),
+        1.MHz(),
+        &mut rcc,
+    );
+
+    let mut gpioc = dp.GPIOC.split(&mut rcc);
+    let led = gpioc.pc13.into_push_pull_output(&mut gpioc.crh);
+
+
+    let delay = dp.TIM2.delay_us(&mut rcc);
+    let delay2 = cp.SYST.delay(&mut rcc.clocks);
+
+    (spi, cs, led, delay, delay2)
 }
 
 #[cfg(feature = "stm32f3xx")] //  eg Discovery-stm32f303
@@ -243,47 +244,16 @@ fn setup() -> (
     (spi, cs, led, delay)
 }
 
-#[cfg(feature = "stm32f4xx")]
-// eg Nucleo-64 stm32f411, blackpill stm32f411, blackpill stm32f401
+#[cfg(feature = "stm32f4xx")] // eg Nucleo-64 stm32f411, blackpill stm32f411, blackpill stm32f401
 use stm32f4xx_hal::{
-    timer::SysDelay as Delay,
     gpio::{gpioa::PA1, gpioc::PC13, Output, PushPull},
     pac::{CorePeripherals, Peripherals, SPI1},
     prelude::*,
-    spi::{Pins, Spi, TransferModeNormal},
+    rcc::Config,
+    spi::{Spi, TransferModeNormal},
  };
 
 #[cfg(feature = "stm32f4xx")]
-fn setup() -> (
-    Spi<SPI1, impl Pins<SPI1>, TransferModeNormal>,
-    PA1<Output<PushPull>>,
-    impl LED,
-    Delay,
-) {
-    let cp = CorePeripherals::take().unwrap();
-    let dp = Peripherals::take().unwrap();
-
-    let rcc = dp.RCC.constrain();
-    let clocks = rcc.cfgr.sysclk(64.MHz()).pclk1(32.MHz()).freeze();
-
-    let gpioa = dp.GPIOA.split();
-    let gpioc = dp.GPIOC.split();
-
-    let spi = Spi::new(
-        dp.SPI1,
-        (
-            gpioa.pa5.into_alternate(), // sck   on PA5
-            gpioa.pa6.into_alternate(), // miso  on PA6
-            gpioa.pa7.into_alternate(), // mosi  on PA7
-        ),
-        MODE,
-        8.MHz(),
-        &clocks,
-    );
-
-    let cs = gpioa.pa1.into_push_pull_output();
-
-    let led = gpioc.pc13.into_push_pull_output();
     impl LED for PC13<Output<PushPull>> {
         fn on(&mut self) -> () {
             self.set_low()
@@ -293,10 +263,43 @@ fn setup() -> (
         }
     }
 
-    //let delay = Delay::new(cp.SYST, &clocks);
-    let delay = cp.SYST.delay(&clocks);
+#[cfg(feature = "stm32f4xx")]
+fn setup() -> (
+    Spi<SPI1, TransferModeNormal>,
+    PA1<Output<PushPull>>,
+    impl LED,
+    impl DelayNs,
+    impl DelayNs,
+) {
+    let cp = CorePeripherals::take().unwrap();
+    let dp = Peripherals::take().unwrap();
 
-    (spi, cs, led, delay)
+    let mut rcc = dp.RCC.constrain().freeze(Config::hsi() .sysclk(64.MHz()) .pclk1(32.MHz()) );
+
+    let gpioa = dp.GPIOA.split(&mut rcc);
+    let gpioc = dp.GPIOC.split(&mut rcc);
+
+    let mut cs = gpioa.pa1.into_push_pull_output();
+    cs.set_high();
+
+    let spi = Spi::new(
+        dp.SPI1,
+        (
+            Some(gpioa.pa5.into_alternate()), // sck   on PA5
+            Some(gpioa.pa6.into_alternate()), // miso  on PA6
+            Some(gpioa.pa7.into_alternate()), // mosi  on PA7
+        ),
+        MODE,
+        8.MHz(),
+        &mut rcc,
+    );
+
+    let led = gpioc.pc13.into_push_pull_output();
+
+    let delay = dp.TIM2.delay::<1000000_u32>(&mut rcc);
+    let delay2 = cp.SYST.delay(&mut rcc.clocks);
+
+    (spi, cs, led, delay, delay2)
 }
 
 #[cfg(feature = "stm32f7xx")]
@@ -358,9 +361,71 @@ fn setup() -> (
     (spi, cs, led, delay)
 }
 
+#[cfg(feature = "stm32g4xx")] 
+use stm32g4xx_hal::{
+    timer::Timer,
+    time::{ExtU32, RateExtU32},
+    delay::DelayFromCountDownTimer,
+    gpio::{gpioa::PA8, Output, PushPull, gpioc::PC6,},
+    pac::{CorePeripherals, Peripherals, SPI1},
+    prelude::*,
+    spi::{Pins, Spi,}, // MODE_0},
+};
+
+#[cfg(feature = "stm32g4xx")]
+    impl LED for PC6<Output<PushPull>> {
+        fn on(&mut self) -> () {
+            self.set_high()
+        }
+        fn off(&mut self) -> () {
+            self.set_low()
+        }
+    }
+
+#[cfg(feature = "stm32g4xx")]
+fn setup() -> (
+    Spi<SPI1, impl Pins<SPI1>>,
+    PA8<Output<PushPull>>,
+    impl LED,
+    impl DelayNs,
+    impl DelayNs,
+) {
+    let cp = CorePeripherals::take().unwrap();
+    let dp = Peripherals::take().unwrap();
+
+    let mut rcc = dp.RCC.constrain();
+
+    let gpioa = dp.GPIOA.split(&mut rcc);
+    let gpioc = dp.GPIOC.split(&mut rcc);
+
+    let mut cs = gpioa.pa8.into_push_pull_output();
+    cs.set_high();
+
+    let spi = dp.SPI1.spi(
+        (
+            gpioa.pa5.into_alternate(), // sck   on PA5
+            gpioa.pa6.into_alternate(), // miso  on PA6
+            gpioa.pa7.into_alternate(), // mosi  on PA7
+        ),
+        MODE,
+        8.MHz(),
+        &mut rcc,
+    );
+
+    let led = gpioc.pc6.into_push_pull_output(); //NOT SURE WHAT PIN THIS SHOULD BE
+
+    let timer = Timer::new(dp.TIM2, &rcc.clocks);
+    let delay = DelayFromCountDownTimer::new(timer.start_count_down(100.millis()));
+    let delay2 = cp.SYST.delay(&mut rcc.clocks);
+
+    (spi, cs, led, delay, delay2)
+}
+
+
 #[cfg(feature = "stm32h7xx")]
 use stm32h7xx_hal::{
     delay::Delay,
+    delay::DelayFromCountDownTimer,
     gpio::{gpioa::PA1, gpioc::PC13, Output, PushPull},
     pac::{CorePeripherals, Peripherals, SPI1},
     prelude::*,
@@ -368,7 +433,23 @@ use stm32h7xx_hal::{
 };
 
 #[cfg(feature = "stm32h7xx")]
-fn setup() -> (Spi<SPI1, Enabled>, PA1<Output<PushPull>>, impl LED, Delay) {
+    impl LED for PC13<Output<PushPull>> {
+        fn on(&mut self) -> () {
+            self.set_low()
+        }
+        fn off(&mut self) -> () {
+            self.set_high()
+        }
+    }
+
+#[cfg(feature = "stm32h7xx")]
+fn setup() -> (
+    Spi<SPI1, Enabled>, 
+    PA1<Output<PushPull>>, 
+    impl LED, 
+    impl DelayNs, 
+    impl DelayNs
+) {
     let cp = CorePeripherals::take().unwrap();
     let dp = Peripherals::take().unwrap();
     let pwr = dp.PWR.constrain();
@@ -379,6 +460,9 @@ fn setup() -> (Spi<SPI1, Enabled>, PA1<Output<PushPull>>, impl LED, Delay) {
 
     let gpioa = dp.GPIOA.split(ccdr.peripheral.GPIOA);
     let gpioc = dp.GPIOC.split(ccdr.peripheral.GPIOC);
+
+    let mut cs = gpioa.pa1.into_push_pull_output();
+    cs.set_high();
 
     let spi = dp.SPI1.spi(
         (
@@ -392,22 +476,14 @@ fn setup() -> (Spi<SPI1, Enabled>, PA1<Output<PushPull>>, impl LED, Delay) {
         &clocks,
     );
 
-    let cs = gpioa.pa1.into_push_pull_output();
 
     let led = gpioc.pc13.into_push_pull_output();
 
-    impl LED for PC13<Output<PushPull>> {
-        fn on(&mut self) -> () {
-            self.set_low()
-        }
-        fn off(&mut self) -> () {
-            self.set_high()
-        }
-    }
+    let timer = dp.TIM2.timer(1.Hz(), ccdr.peripheral.TIM2, &clocks);
+    let delay = DelayFromCountDownTimer::new(timer);
+    let delay2 = Delay::new(cp.SYST, clocks);
 
-    let delay = Delay::new(cp.SYST, clocks);
-
-    (spi, cs, led, delay)
+    (spi, cs, led, delay, delay2)
 }
 
 #[cfg(feature = "stm32l0xx")]
@@ -597,9 +673,10 @@ fn main() -> ! {
     rtt_init_print!();
     rprintln!("AD9833 example");
 
-    let (spi, cs, mut led, mut delay) = setup();
+    let (spi, cs, mut led, delay, mut delay2) = setup();
 
-    let mut synth = Ad983x::new_ad9833(spi, cs);
+    let dev = ExclusiveDevice::new(spi, cs, delay).unwrap();
+    let mut synth = Ad983x::new_ad9833(dev);
     synth.reset().unwrap();
     synth.enable().unwrap();
 
@@ -607,9 +684,9 @@ fn main() -> ! {
     let mut table = MidiTable::default();
 
     loop {
-        // Blink LED 0 to check that everything is actually running.
-        // If the LED 0 does not blink, something went wrong.
-        led.blink(50_u16, &mut delay);
+        // Blink LED  to check that everything is actually running.
+        // If the LED  does not blink, something went wrong.
+         led.blink(50_u32, &mut delay2);
 
         let midi_number = table.next().unwrap_or(0);
         let midi_number = f64::from(midi_number);
