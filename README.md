@@ -48,7 +48,7 @@ The setup is selected by environment variables discussed further below.
 The examples in `examples/misc` mostly contain their own copy of the setup functions, so they are
 self contained  and easier to read. 
 Other examples use functions defined in `src/` (eg `setup_all_stm32g4xx.rs`) to simplify
-support and maintain consistence. 
+support and help maintain consistence for hardware testing. 
 
 ## Hardware Notes
 
@@ -86,6 +86,38 @@ passes then there is an update/fix/change in the github version of a hal that is
 in the release version. In the reverse case there is a change in the github version that has 
 not yet been incorporated into the example code.
 
+## Random General Software Notes
+
+For explicit details of particular examples look at the source code and 
+`src/setup*` code, and comments in those files.
+
+Beware that a few examples are building but not working. Sometimes this is obvious from
+looking at the code. In other cases there is a run time error. In the case of run time
+errors there are notes in the code from hardware run testing, when I have done that.
+If you find problems please post an issue.
+
+The `rtic` examples have been more difficult to adjust to changes in the move 
+to `embedded-hal v1.0.0`. Thus, rtic examples have been moved to repository 
+https://github.com/pdgilbert/stm32-rtic-testing.
+
+Another change with `embedded-hal v1.0.0` is that the `shared-bus` crate is now
+deprecated and hardware sharing an `i2c` bus now needs to use `RefCell` or 
+`CriticalSection`, or something else. The follow examples use `RefCell`:
+
+- `ads1015-adc-display` has both a display and analog digital converter (ADC) on the same bus.
+- `bmi160-imu-display` has both a display and accelerometer/gyroscope on the same bus.
+- `ccs811-gas-voc-aht20-display` has both temperature sensor and a co2/voc sensor on the same bus.
+- `ccs811-gas-voc-hdc2080-display` has both temperature/humidity sensor and a co2/voc sensor on the same bus.
+- `battery_monitor_ads1015` has a display and multiple channels of an ADC on the same bus.
+- `ina219_display` has a display and a current sensor on the same bus.
+- `oled_temperature` has a display and an ADC (reading a thermistor voltage) on the same bus.
+- `ads_ina_ssd` has a display, multiple channels of an ADC, and a current sensor on the same bus.
+- `temperature-display_no-rtic` has multiple channels of an ADC on the same bus, and a LoRa transmitted on the `spi` bus.
+
+None of these examples use `rtic`. They are single thread synchronous code. One of the
+main reasons for moving example using `rtic` to a separate repository is because of
+complications (my lack or experience) around multi-thread access to devices on a 
+shared hardware bus.
 
 ## Notes on Some Crates and Hals
 

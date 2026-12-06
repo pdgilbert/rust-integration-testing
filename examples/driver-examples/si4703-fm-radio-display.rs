@@ -43,9 +43,6 @@ use panic_halt as _;
 //use rtt_target::{rprintln, rtt_init_print};
 use cortex_m_semihosting::hprintln;
 
-//use core::cell::RefCell;
-//use cortex_m::interrupt::Mutex;
-
 use cortex_m_rt::entry;
 
 /////////////////////   ssd
@@ -792,7 +789,6 @@ fn main() -> ! {
     /////////////////////   ssd
     
     let interface = I2CDisplayInterface::new(i2c2); //default address 0x3C
-    //let interface = I2CDisplayInterface::new(manager.acquire_i2c());
     //let interface = I2CDisplayInterface::new_custom_address(i2c1,   0x3D);  //alt address
 
     let mut display = Ssd1306::new(interface, DISPLAYSIZE, DisplayRotation::Rotate0)
@@ -816,10 +812,7 @@ fn main() -> ! {
 
     /////////////////////  si4703
 
-    //let manager = shared_bus::BusManagerSimple::new(i2c1);
-    let manager: &'static _ = shared_bus::new_cortexm!(I2c1Type = i2c1).unwrap();
- 
-    let mut radio = Si4703::new(manager.acquire_i2c());
+   let mut radio = Si4703::new(i2c1);
     radio.enable_oscillator().unwrap();
     delay.delay_ms(500);
     radio.enable().unwrap();

@@ -44,8 +44,6 @@ use embedded_graphics::{
 };
 
 /////////////////////   hals
-//use core::cell::RefCell;
-//use embedded_hal_bus::i2c::RefCellDevice;
 
 use rust_integration_testing_of_examples::setup;
 use rust_integration_testing_of_examples::setup::{Peripherals, LED, DelayNs,};
@@ -115,19 +113,9 @@ fn main() -> ! {
 
     led.blink(1000_u16, &mut delay); // Blink LED to indicate setup finished.
 
-    // both of these compile (using stm32f4xx_hal and stm32g4xx_hal, Feb 22, 2024)
-    //let manager2 = shared_bus::BusManagerSimple::new(i2c2); 
-    let manager2 = shared_bus::BusManager::<cortex_m::interrupt::Mutex<_>>::new(i2c2);
-
-    // embedded-bus / RefCellDevice  not compiling yet
-    //let i2c1_ref_cell = RefCell::new(i2c2);
-    //let htu_rcd   = RefCellDevice::new(&i2c1_ref_cell); 
-    //let ssd_rcd   = RefCellDevice::new(&i2c1_ref_cell); 
 
     /////////////////////   ssd
     let interface = I2CDisplayInterface::new(i2c1); //default address 0x3C
-    //let interface = I2CDisplayInterface::new(ssd_rcd); //default address 0x3C
-    //let interface = I2CDisplayInterface::new_custom_address(ssd_rcd,   0x3D);  //alt address
 
     let mut display = Ssd1306::new(interface, DISPLAYSIZE, DisplayRotation::Rotate0)
         .into_buffered_graphics_mode();
@@ -148,12 +136,8 @@ fn main() -> ! {
 
     /////////////////////   htu
     // Start the sensor.
-    let mut htu = Sensor::new(manager2.acquire_i2c(), Some(&mut delay2
-    
-    )).expect("sensor init");
+    let mut htu = Sensor::new(i2c2, Some(&mut delay2)).expect("sensor init");
     delay.delay_ms(15);  // needed?
-    //let mut htu = Sensor::new(htu_rcd, Some(&mut delay2)).expect("sensor init");
-    //let mut htu = Sensor::new(i2c2, Some(&mut delay2)).expect("sensor init");
 
     //////    crate htu2xd  //////
     //
