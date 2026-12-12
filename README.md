@@ -119,6 +119,10 @@ main reasons for moving example using `rtic` to a separate repository is because
 complications (my lack or experience) around multi-thread access to devices on a 
 shared hardware bus.
 
+Examples iaq-core-c-gas-voc-usart-logger and temperature-display_4jst do use `rtic` 
+for simple case where no bus sharing is done.
+
+
 ## Notes on Some Crates and Hals
 
 Examples in `examples/driver-examples` directory use crates from https://github.com/eldruin. 

@@ -40,7 +40,9 @@ stm32f0xx-hal = { git = "https://github.com/stm32-rs/stm32f0xx-hal", optional = 
 stm32f1xx-hal = { git = "https://github.com/stm32-rs/stm32f1xx-hal", optional = true } #exports eh
 stm32f3xx-hal = { git = "https://github.com/stm32-rs/stm32f3xx-hal", optional = true }
 #stm32f4xx-hal = { version = "0.22.1", optional = true }                                # .split()
-stm32f4xx-hal = { git = "https://github.com/stm32-rs/stm32f4xx-hal", optional = true }  # .split(&mut rcc)
+#stm32f4xx-hal = { git = "https://github.com/stm32-rs/stm32f4xx-hal", optional = true }  # .split(&mut rcc)
+stm32f4xx-hal = {  git = "https://github.com/pdgilbert/stm32f4xx-hal",optional = true, branch = "ioRead" }
+#stm32f4xx-hal  = { path = "/home/paul/githubClones/stm32f4xx-hal", optional = true }
 stm32f7xx-hal = { git = "https://github.com/stm32-rs/stm32f7xx-hal", optional = true }
 stm32g0xx-hal = { git = "https://github.com/stm32-rs/stm32g0xx-hal", optional = true }
 

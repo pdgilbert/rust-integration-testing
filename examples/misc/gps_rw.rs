@@ -182,11 +182,9 @@ use stm32f4xx_hal::{
     pac::{USART1, USART2},
     rcc::Config as rccConfig,
     prelude::*,
-    serial::{config::Config, Rx, Serial, Tx, Error},
+    serial::{config::Config, Rx, Serial, Tx},
 };
 
-#[cfg(feature = "stm32f4xx")]
-use embedded_io::Read;
 
 #[cfg(feature = "stm32f4xx")]
 fn setup_from_dp(dp: Peripherals) -> (Tx<USART1>, Rx<USART1>, Tx<USART2>, Rx<USART2>) {
