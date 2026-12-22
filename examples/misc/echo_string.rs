@@ -1,8 +1,7 @@
-//! As of Jan 2023, dma syntax is not yet standardized across HALs. 
-//! See example file serial_string.rs for more details and status. 
+//! See example file serial_string.rs for more details. 
+//! See echo_by_char.rs for comparison of serial examples.
 
-
-//! Serial DMA RX transfer. Read 15 chars input from console on USART1, echo back to console,
+//! Read 15 chars input from console on USART1, echo back to console,
 //!  and output to semihost. Repeat.
 //!
 //! See examples/serial_char.rs for notes about connecting usart1 to
@@ -28,50 +27,16 @@ use panic_semihosting as _;
 #[cfg(not(debug_assertions))]
 use panic_halt as _;
 
-use cortex_m::singleton;
+//use cortex_m::singleton;
 use cortex_m_rt::entry;
-use cortex_m_semihosting::hprintln;
-//use nb::block;
-
-// possibly should be using something from embedded-hal here
+use cortex_m_semihosting::{hprintln, hprint};
 
 const BUFSIZE: usize = 15;
-
-pub trait ReadDma {
-    // might be nice if this returned buf rather than leaving it as element of self
-    fn read(&mut self) -> ();
-}
-
-pub trait WriteDma {
-    // might be nice if this took buf as argument rather than needing it as element of self
-    fn write(&self) -> ();
-}
-
-//pub struct RxDma <B, T, U> {
-//    buf : B,    //&'static mut [u8; BUFSIZE],
-//    ch  : T,
-//    rx  : U,
-//    }
-//
-//pub struct TxDma <B, T, U> {
-//    buf : B,    //&'static mut [u8; BUFSIZE],
-//    ch  : T,
-//    tx  : U,
-//    }
-
-pub struct RxDma<B, T, U> {
-    tup: (B, T, U),
-}
-
-pub struct TxDma<B, T, U> {
-    tup: (B, T, U),
-}
 
 // setup() does all  hal/MCU specific setup and returns generic hal device for use in main code.
 
 #[cfg(feature = "stm32f0xx")] //  eg blue pill stm32f103
 use stm32f0xx_hal::{
-    dma::{dma1::C5, RxDma}, //TxDma,  C4,
     pac::Peripherals,
     pac::USART1,
     prelude::*,
@@ -80,8 +45,8 @@ use stm32f0xx_hal::{
 
 #[cfg(feature = "stm32f0xx")]
 fn setup() -> (
-    TxDma<&'static mut [u8; 15], dma1::C4, Tx<USART1>>,
-    RxDma<&'static mut [u8; 15], dma1::C5, Rx<USART1>>,
+    Tx<USART1>,
+    Rx<USART1>,
 ) {
     //fn setup() ->  (impl WriteDma, impl ReadDma) {
 
@@ -118,17 +83,15 @@ fn setup() -> (
 #[cfg(feature = "stm32f1xx")] //  eg blue pill stm32f103
 use stm32f1xx_hal::{
     pac::{Peripherals, USART1},
-    dma::dma1,
     prelude::*,
     serial::{Config, Rx, Serial, StopBits, Tx},
 };
 
 #[cfg(feature = "stm32f1xx")]
 fn setup() -> (
-    TxDma<&'static mut [u8; 15], dma1::C4, Tx<USART1>>,
-    RxDma<&'static mut [u8; 15], dma1::C5, Rx<USART1>>,
+    Tx<USART1>,
+    Rx<USART1>,
 ) {
-    //fn setup() ->  (impl WriteDma, impl ReadDma) {
 
     let p = Peripherals::take().unwrap();
     let mut rcc = p.RCC.constrain();
@@ -146,31 +109,11 @@ fn setup() -> (
         &mut rcc,
     ); //.split();
 
-    let (tx1, rx1) = txrx1.split();
-
-    // Note: in stm32f1xx_hal writeln! does not work with TxDma
-    //  writeln!(tx1, "\r\ncheck console output.\r\n").unwrap();
-    //  and without dma tx1.write() expects u8 not &[u8; 25]
-
-    let dma1 = p.DMA1.split();
-    let (tx1_ch, rx1_ch) = (dma1.4, dma1.5);
-
-    let txbuf = singleton!(: [u8; BUFSIZE] = *b"---- empty ----").unwrap(); //NB. 15 characters
-    let rxbuf = singleton!(: [u8; BUFSIZE] = *b"---- empty ----").unwrap(); //NB. 15 characters
-
-    let send = TxDma {
-        tup: (txbuf, tx1_ch, tx1),
-    };
-    let recv = RxDma {
-        tup: (rxbuf, rx1_ch, rx1),
-    };
-
-    (send, recv)
+    txrx1.split()
 }
 
 #[cfg(feature = "stm32f3xx")] //  eg Discovery-stm32f303
 use stm32f3xx_hal::{
-    dma::dma1,
     pac::Peripherals,
     pac::USART1,
     prelude::*,
@@ -179,11 +122,9 @@ use stm32f3xx_hal::{
 
 #[cfg(feature = "stm32f3xx")]
 fn setup() -> (
-    TxDma<&'static mut [u8; 15], dma1::C4, Tx<USART1, impl TxPin<USART1>>>,
-    RxDma<&'static mut [u8; 15], dma1::C5, Rx<USART1, impl RxPin<USART1>>>,
+    Tx<USART1, impl TxPin<USART1>>,
+    Rx<USART1, impl RxPin<USART1>>,
 ) {
-    //fn setup() ->  (impl WriteDma, impl ReadDma) {
-
     let p = Peripherals::take().unwrap();
     let mut rcc = p.RCC.constrain();
     let clocks = rcc.cfgr.freeze(&mut p.FLASH.constrain().acr);
@@ -204,143 +145,35 @@ fn setup() -> (
         &mut rcc.apb2,
     );
 
-    let (tx1, rx1) = txrx1.split();
-
-    let dma1 = p.DMA1.split(&mut rcc.ahb);
-    let (tx1_ch, rx1_ch) = (dma1.ch4, dma1.ch5);
-    //let (tx2_ch, rx2_ch) = (dma1.ch6, dma1.ch7);
-    //let (tx3_ch, rx3_ch) = (dma1.ch3, dma1.ch2);
-
-    let txbuf = singleton!(: [u8; BUFSIZE] = *b"---- empty ----").unwrap(); //NB. 15 characters
-    let rxbuf = singleton!(: [u8; BUFSIZE] = *b"---- empty ----").unwrap(); //NB. 15 characters
-
-    let send = TxDma {
-        tup: (txbuf, tx1_ch, tx1),
-    };
-    let recv = RxDma {
-        tup: (rxbuf, rx1_ch, rx1),
-    };
-
-    //impl WriteDma for TxDma<&'static mut [u8; 15], dma1::C4,  Tx<USART1>> {
-    //  fn write(&self)  -> () {
-    //     let tx = self.tup.2;
-    //     tx.write_all(&self.tup.0, self.tup.1).wait();   //sending self buffer tup.0
-    //     //^^^^^^^^^ expected `&mut [u8; 15]`, found `u8`
-    //     //         ^^^^^^^^^^^ the trait `embedded_dma::Word` is not implemented for `&mut [u8; 15]`
-    //     // ... requirements on the impl of `embedded_dma::ReadTarget` for `&mut [u8; 15]`
-    //     // ... requirements on the impl of `embedded_dma::ReadBuffer` for `&&mut [u8; 15]`
-    //     }
-    //  };
-    //
-    //impl ReadDma for RxDma<&'static mut [u8; 15], dma1::C5, Rx<USART1>> {
-    //  fn read(&mut self)  ->  () {
-    //     let rx = self.tup.2;
-    //     rx.read_exact(self.tup.0, self.tup.1).wait();   //result in self buffer tup.0
-    //     }
-    //  };
-
-    //       let  send = TxDma{buf: txbuf,  ch: tx1_ch,  tx:tx1};
-    //       let  recv = RxDma{buf: rxbuf,  ch: rx1_ch,  rx:rx1};
-
-    //       impl WriteDma for TxDma<&'static mut [u8; 15], dma1::C4,  Tx<USART1>> {
-    //           fn write(&self)  -> () {
-    //              self.tx.write_all(&self.buf, self.ch).wait();
-    //            }
-    //           };
-    //
-    //       impl ReadDma for RxDma<&'static mut [u8; 15], dma1::C5, Rx<USART1>> {
-    //           fn read(&mut self)  ->  () {
-    //              self.rx.read_exact(self.buf, self.ch).wait();   //result in self.buf
-    //            }
-    //           };
-
-    (send, recv)
+    txrx1.split()
 }
 
 #[cfg(feature = "stm32f4xx")] // eg Nucleo-64  stm32f411
 use stm32f4xx_hal::{
     pac::{Peripherals, dma1, DMA2, USART1, },
-    dma::{config::DmaConfig, PeripheralToMemory, Stream2, Stream5, Stream7, StreamsTuple, Transfer},
     prelude::*,
     serial,
     serial::{config::Config, Tx, Rx, Serial},
 };
 
-const BUFFER_SIZE: usize = 15;  //100;
-
-type TxTransfer = Transfer<
-    Stream7<DMA2>,
-    4,
-    Tx<USART1>,
-    PeripheralToMemory,
-    &'static mut [u8; BUFFER_SIZE], >;
-
-type RxTransfer = Transfer<
-    Stream2<DMA2>,
-    4,
-    Rx<USART1>,
-    PeripheralToMemory,
-    &'static mut [u8; BUFFER_SIZE], >;
-
 #[cfg(feature = "stm32f4xx")]
 fn setup() -> (
-    Tx<USART1>,  //TxTransfer,
-    RxTransfer,
-    //TxDma<&'static mut [u8; 15], Stream7<DMA2>, Tx<USART1>>,
-    //RxDma<&'static mut [u8; 15], Stream5<DMA2>, Rx<USART1>>,
+    Tx<USART1>,  
+    Rx<USART1>,
 ) {
 
     let dp = Peripherals::take().unwrap();
     let mut rcc = dp.RCC.constrain();
     let gpioa = dp.GPIOA.split(&mut rcc);
 
-    let txrx1 = Serial::new(
+    Serial::new(
         dp.USART1,
         (gpioa.pa9.into_alternate(), gpioa.pa10.into_alternate()),
         Config::default()
            .baudrate(9600.bps())
            .dma(serial::config::DmaConfig::Rx),
-        &&mut rcc,
-    )
-    .unwrap();
-    let (mut tx1, mut rx1) = txrx1.split();
-
-    let dma2 = StreamsTuple::new(dp.DMA2);
-
-    let txbuf1 = singleton!(: [u8; BUFSIZE] = *b"---- empty ----").unwrap(); //NB. 15 characters
-    let rxbuf1 = singleton!(: [u8; BUFSIZE] = *b"---- empty ----").unwrap(); //NB. 15 characters
-
-    // Initialize and start DMA streams
-    let mut recv = Transfer::init_peripheral_to_memory(
-        dma2.2,
-        rx1,
-        rxbuf1,
-        None,
-        DmaConfig::default()
-            .memory_increment(true)
-            .fifo_enable(true)
-            .fifo_error_interrupt(true)
-            .transfer_complete_interrupt(true),
-    );
-
-    recv.start(|_rx| {});
-
-//    let mut send = Transfer::init_peripheral_to_memory(
-//        dma2.7,
-//        tx1,
-//        txbuf1,
-//        None,
-//        DmaConfig::default()
-//            .memory_increment(true)
-//            .fifo_enable(true)
-//            .fifo_error_interrupt(true)
-//            .transfer_complete_interrupt(true),
-//    );
-//
-//    send.start(|_tx| {});
-
-//    (send, recv) 
-    (tx1, recv) 
+        &mut rcc,
+    ).unwrap().split()
 }
 
 #[cfg(feature = "stm32f7xx")]
@@ -353,11 +186,9 @@ use stm32f7xx_hal::{
 
 #[cfg(feature = "stm32f7xx")]
 fn setup() -> (
-    TxDma<&'static mut [u8; 15], dma1::C4, Tx<USART1>>,
-    RxDma<&'static mut [u8; 15], dma1::C5, Rx<USART1>>,
+    Tx<USART1>,
+    Rx<USART1>,
 ) {
-    //fn setup() ->  (impl WriteDma, impl ReadDma) {
-
     let p = Peripherals::take().unwrap();
     let mut rcc = p.RCC.constrain();
     let clocks = rcc.cfgr.freeze();
@@ -374,22 +205,7 @@ fn setup() -> (
         clocks,
     );
 
-    let (mut tx1, mut rx1) = txrx1.split();
-
-    let dma1 = p.DMA1.split(&mut rcc.cfgr);
-    let (tx1_ch, rx1_ch) = (dma1.ch4, dma1.ch5);
-
-    let txbuf = singleton!(: [u8; BUFSIZE] = *b"---- empty ----").unwrap(); //NB. 15 characters
-    let rxbuf = singleton!(: [u8; BUFSIZE] = *b"---- empty ----").unwrap(); //NB. 15 characters
-
-    let send = TxDma {
-        tup: (txbuf, tx1_ch, tx1),
-    };
-    let recv = RxDma {
-        tup: (rxbuf, rx1_ch, rx1),
-    };
-
-    (send, recv)
+    txrx1.split()
 }
 
 #[cfg(feature = "stm32h7xx")]
@@ -402,11 +218,9 @@ use stm32h7xx_hal::{
 
 #[cfg(feature = "stm32h7xx")]
 fn setup() -> (
-    TxDma<&'static mut [u8; 15], dma1::C4, Tx<USART1>>,
-    RxDma<&'static mut [u8; 15], dma1::C5, Rx<USART1>>,
+    Tx<USART1>,
+    Rx<USART1>,
 ) {
-    //fn setup() ->  (impl WriteDma, impl ReadDma) {
-
     let p = Peripherals::take().unwrap();
     let pwr = p.PWR.constrain();
     let vos = pwr.freeze();
@@ -425,24 +239,9 @@ fn setup() -> (
             9600.bps(),
             ccdr.peripheral.USART1,
             &clocks,
-        )
-        .unwrap()
-        .split();
+        ).unwrap().split();
 
-    let dma1 = p.DMA1.split(&mut rcc.cfgr);
-    let (tx1_ch, rx1_ch) = (dma1.ch4, dma1.ch5);
-
-    let txbuf = singleton!(: [u8; BUFSIZE] = *b"---- empty ----").unwrap(); //NB. 15 characters
-    let rxbuf = singleton!(: [u8; BUFSIZE] = *b"---- empty ----").unwrap(); //NB. 15 characters
-
-    let send = TxDma {
-        tup: (txbuf, tx1_ch, tx1),
-    };
-    let recv = RxDma {
-        tup: (rxbuf, rx1_ch, rx1),
-    };
-
-    (send, recv)
+    (tx1, x1)
 }
 
 #[cfg(feature = "stm32l0xx")]
@@ -456,40 +255,20 @@ use stm32l0xx_hal::{
 
 #[cfg(feature = "stm32l0xx")]
 fn setup() -> (
-    TxDma<&'static mut [u8; 15], dma1::C4, Tx<USART1>>,
-    RxDma<&'static mut [u8; 15], dma1::C5, Rx<USART1>>,
+    Tx<USART1>,
+    Rx<USART1>,
 ) {
-    //fn setup() ->  (impl WriteDma, impl ReadDma) {
-
     let p = Peripherals::take().unwrap();
     let mut rcc = p.RCC.freeze(rcc::Config::hsi16());
     let gpioa = p.GPIOA.split(&mut rcc);
 
-    let (mut tx1, mut rx1) = p
-        .USART1
+    p.USART1
         .usart(
             gpioa.pa9,  //tx pa9
             gpioa.pa10, //rx pa10
             Config::default(),
             &mut rcc,
-        )
-        .unwrap()
-        .split();
-
-    let dma1 = p.DMA1.split(&mut rcc.cfgr);
-    let (tx1_ch, rx1_ch) = (dma1.ch4, dma1.ch5);
-
-    let txbuf = singleton!(: [u8; BUFSIZE] = *b"---- empty ----").unwrap(); //NB. 15 characters
-    let rxbuf = singleton!(: [u8; BUFSIZE] = *b"---- empty ----").unwrap(); //NB. 15 characters
-
-    let send = TxDma {
-        tup: (txbuf, tx1_ch, tx1),
-    };
-    let recv = RxDma {
-        tup: (rxbuf, rx1_ch, rx1),
-    };
-
-    (send, recv)
+        ).unwrap().split()
 }
 
 #[cfg(feature = "stm32l1xx")] // eg  Discovery kit stm32l100 and Heltec lora_node STM32L151CCU6
@@ -503,11 +282,9 @@ use stm32l1xx_hal::{
 
 #[cfg(feature = "stm32l1xx")]
 fn setup() -> (
-    TxDma<&'static mut [u8; 15], dma1::C4, Tx<USART1>>,
-    RxDma<&'static mut [u8; 15], dma1::C5, Rx<USART1>>,
+    Tx<USART1>,
+    Rx<USART1>,
 ) {
-    //fn setup() ->  (impl WriteDma, impl ReadDma) {
-
     let p = Peripherals::take().unwrap();
     let mut rcc = p.RCC.constrain();
     let clocks = rcc.cfgr.freeze();
@@ -522,28 +299,11 @@ fn setup() -> (
         &mut rcc,
     ).unwrap();
 
-    let (mut tx1, mut rx1) = txrx1.split();
-
-    let dma1 = p.DMA1.split(&mut rcc.cfgr);
-    let (tx1_ch, rx1_ch) = (dma1.ch4, dma1.ch5);
-
-    let txbuf = singleton!(: [u8; BUFSIZE] = *b"---- empty ----").unwrap(); //NB. 15 characters
-    let rxbuf = singleton!(: [u8; BUFSIZE] = *b"---- empty ----").unwrap(); //NB. 15 characters
-
-    let send = TxDma {
-        tup: (txbuf, tx1_ch, tx1),
-    };
-    let recv = RxDma {
-        tup: (rxbuf, rx1_ch, rx1),
-    };
-
-    (send, recv)
+    txrx1.split()
 }
 
 #[cfg(feature = "stm32l4xx")]
 use stm32l4xx_hal::{
-    //pac::dma1,
-    dma::dma1::{C4, C5},
     pac::Peripherals,
     pac::USART1,
     prelude::*,
@@ -552,10 +312,9 @@ use stm32l4xx_hal::{
 
 #[cfg(feature = "stm32l4xx")]
 fn setup() -> (
-    TxDma<&'static mut [u8; 15], C4, Tx<USART1>>,
-    RxDma<&'static mut [u8; 15], C5, Rx<USART1>>,
+    Tx<USART1>,
+    Rx<USART1>,
 ) {
-    //fn setup() ->  (impl WriteDma, impl ReadDma) {
 
     let p = Peripherals::take().unwrap();
     let mut flash = p.FLASH.constrain();
@@ -569,7 +328,7 @@ fn setup() -> (
         .freeze(&mut flash.acr, &mut pwr);
     let mut gpioa = p.GPIOA.split(&mut rcc.ahb2);
 
-    let txrx1 = Serial::usart1(
+    Serial::usart1(
         p.USART1,
         (
             gpioa
@@ -582,83 +341,96 @@ fn setup() -> (
         Config::default().baudrate(9600.bps()),
         clocks,
         &mut rcc.apb2,
-    );
-
-    let (tx1, rx1) = txrx1.split();
-
-    let dma1 = p.DMA1.split(&mut rcc.ahb1);
-    let (tx1_ch, rx1_ch) = (dma1.4, dma1.5);
-
-    let txbuf = singleton!(: [u8; BUFSIZE] = *b"---- empty ----").unwrap(); //NB. 15 characters
-    let rxbuf = singleton!(: [u8; BUFSIZE] = *b"---- empty ----").unwrap(); //NB. 15 characters
-
-    let send = TxDma {
-        tup: (txbuf, tx1_ch, tx1),
-    };
-    let recv = RxDma {
-        tup: (rxbuf, rx1_ch, rx1),
-    };
-
-    (send, recv)
+    ).split()
 }
 
 // End of hal/MCU specific setup. Following should be generic code.
+use embedded_io::{Read, Write};
 
 #[entry]
 fn main() -> ! {
-    //see serial_char.rs and  echo_by_char.rs for additional comments.
-
-    let (mut send, recv) = setup();
+    let (mut tx, mut rx) = setup();
 
     hprintln!("test write to console ...");
 
-    //    *send.tup.0 = *b"\r\nSlowly type  ";  //NB. 15 characters
-    //    send.tup = send.tup.2.write_all( send.tup.0, send.tup.1).wait();
+    // embedded_io::Write::write_all
+    //https://docs.rs/embedded-io/latest/embedded_io/trait.Write.html#method.write_all
+    //    fn write_all(&mut self, buf: &[u8]) -> Result<(), Self::Error>
 
-    //    *send.buf = *b"\r\nSlowly type  ";  //NB. 15 characters
-    //    send.buf = send.tx.write_all( send.buf, send.ch).wait().0;
-    //    send.write();
+    let gt: u8 = 62;
+   //                                                      ERRORS ON F4 branch ioRead
+     let z = Write::write_all(&mut tx, &[gt, gt, gt]); // stall write() returned Ok(0) 
+    hprintln!("test write to console ...1");
+    let z = tx.write_all(&[b'$']);               //ok (one char)
+    hprintln!("test write to console ...1b");
+    let z = tx.write_all(b"...");              // one char then stall
+    hprintln!("test write to console ...2");
+    let z = Write::write_all(&mut tx, &[b':']);  //ok (one char)
+    hprintln!("test write to console ...3");
+    let z = Write::write_all(&mut tx, b"...");   // one char then stall
+    hprintln!("test write to console ...4");
+    let z = Write::write_all(&mut tx, b"\r\nSlowly type below\r\n"); // one char then stall write() returned Ok(0)
+    let _ = Write::write(&mut tx, b"\n");
+    let mut buf: [u8; BUFSIZE] =  *b"\r\nType slowly\r\n" ; 
+    let z = Write::write_all(&mut tx, &buf);           // one char then stall write() returned Ok(0)
+    let _ = Write::flush(&mut tx);
+
+    // this works
+    //use nb::block;
+    //use embedded_io::{Read, Write};
+    //for byte in b"\r\nType (slowly) below:\r\n" {
+    //    block!(tx.write_u8(*byte)).unwrap();  // works
+    //}
+
+        //block!(tx.write(*byte)).unwrap(); disambiguate as// works and partially affects loop read?
+        //block!(embedded_io::Write::write(&mut tx, *byte)).unwrap();
+        //block!(embedded_io::Write::write(&mut tx, &[*byte]).unwrap());
+
+    // this works
+    //use embedded_io::{Read, Write};
+    //for byte in b"\r\nType (slowly) below:\r\n" {
+    //   embedded_io::Write::write(&mut tx, &[*byte]).unwrap();  // works
+    //}
+   hprintln!("test write to console ...5");
+
+    let mut buf =  *b"\r\nType (slowly) in the console below:\r\n" ; 
+    for byte in buf {
+       let _z = embedded_io::Write::write(&mut tx, &[byte]); 
+    }
+   hprintln!("test write to console ...6");
+    let z = Write::write_all(&mut tx, b"\r\nSlowly type below\r\n");
+    let _ = Write::flush(&mut tx);
+
+   //hprintln!("len:{:?}  buf:{:?}", len, buf);  / len:Ok(1)  buf:[13, 10, 84, ...
+
 
     // Now read from console into  buf and echo back to console
 
     hprintln!("Enter 15 characters in console. Repeat.");
+    let mut buf: [u8; BUFSIZE] =  [b'z'; BUFSIZE]; 
+
     hprintln!("Use ^C in gdb to exit.");
 
-    // Note send (write) is using buf as put into recv (read). The returned buffer in recv and
-    //   the argument buffer in send are data. The argument buffer in recv may be a holding spot
-    //   to put return buffer? but it is not part of the program logic. The size of the return
-    //   buffer from recv does seem to be determined by the size of the recv argument buffer.
-    //   The return buffer from send seems like it should be unnecessary, but it does provide
-    //   the buffer needed in the recv argument.
-
-    //each pass in loop waits for input of 15 chars typed in console then echos them
+    //each pass in loop waits for input of BUFSIZE chars typed in console then echos them
+    //https://docs.rs/embedded-io/latest/embedded_io/trait.Read.html#method.read_exact
+    //fn read_exact( &mut self,  buf: &mut [u8], ) -> Result<(), ReadExactError<Self::Error>>
+    //    Read the exact number of bytes required to fill buf.
     loop {
-        // using struct  with tuple (buf, ch, tx) builds with stm32f3xx_hal:
 
-        //recv.tup = recv.tup.2.read_exact(send.tup.0, recv.tup.1).wait();
-        //send.tup = send.tup.2.write_all(recv.tup.0, send.tup.1).wait();
-        //let buf = recv.buf;
-        let buf = recv.read_buffer();  //   trait ReadBuffer
-        //recv.tup = recv.tup.2.read_exact(send.tup.0, recv.tup.1).wait();
-        //send.tup = send.tup.2.write_all(recv.tup.0, send.tup.1).wait();
+        let z = embedded_io::Read::read_exact(&mut rx, &mut buf);  
 
-        // but this will not work with other hals because .read_exact() and .write_all()
-        // are specific to stm32f3xx_hal. A generic API across hals would be nice.
-        // Getting traits for read and write to work would as provide a way
-        // to work around the hal differences.
+        hprintln!(" buf:{:?}", buf);
 
-        //       recv.tup = recv.tup.2.read().unwrap();
-        //       send.tup = send.tup.2.write(recv.tup.0).unwrap();
+        match z {
+          Ok(()) =>  {//hprintln!("buf {:?}",  &buf);
+                     let z = embedded_io::Write::write_all(&mut tx, &buf).ok();
+                     let _ = embedded_io::Write::flush(&mut tx);
+                    }
+          Err(e) => {hprint!("real error {:?}", e); },
+          //Err(nb::Error::WouldBlock) => {},  // nothing read, keep polling
+          //Err(nb::Error::Other(e))  => {hprintln!("{:?}", e);},  // a real error, keep polling
+        }
 
-        // using struct with elements buf, ch, tx does not build with stm32f3xx_hal:
-        //  (problems with modified in previous iteration of loop, amoung others)
-        //       recv.buf = recv.rx.read_exact(send.buf, recv.ch).wait().0;
-        //       send.buf = send.tx.write_all( recv.buf, send.ch).wait().0;
 
-        // using traits for read and write does not build with stm32f3xx_hal:
-        // ( cannot seem to get working impl of traits, and then need to move read buf to write)
-        //       recv.read();
-        //       //send.buf = recv.buf;
-        //       send.write();
     }
 }

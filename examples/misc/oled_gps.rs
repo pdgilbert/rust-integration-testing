@@ -1,4 +1,5 @@
 //!   NOT HARDWARE TESTED SINCE EMBEDDED-HAL V1.0.0 CHANGES
+//!  See echo_by_char.rs for comparison of serial examples.
 //!
 //! Read GPS on usart serial interface and display on OLED with i2c.
 //! GPS longitude and latitude in 100ths of a degree (taken as characters
@@ -33,7 +34,7 @@ use embedded_hal::delay::DelayNs;
 //use embedded_io::Read;
 
 //use core::fmt::Write;  // for writeln
-use cortex_m_semihosting::hprintln;
+use cortex_m_semihosting::{hprintln, hprint};
 
 //builtin include FONT_6X10, FONT_8X13, ....
 use embedded_graphics::{
@@ -206,11 +207,12 @@ use stm32f4xx_hal::{
     serial::{config::Config, Rx, Serial, Tx},
 };
 
+
 #[cfg(feature = "stm32f4xx")]
 fn setup() -> (Tx<USART2>, Rx<USART2>, I2c<I2C2>, impl DelayNs) {
     let cp = CorePeripherals::take().unwrap();
     let p = Peripherals::take().unwrap();
-    let mut rcc = p.RCC.constrain().freeze(rccConfig::hsi() );
+    let mut rcc = p.RCC.constrain();
 
     let gpioa = p.GPIOA.split(&mut rcc);
 
@@ -218,8 +220,8 @@ fn setup() -> (Tx<USART2>, Rx<USART2>, I2c<I2C2>, impl DelayNs) {
         p.USART2,
         (
             gpioa.pa2.into_alternate(), //tx pa2  for GPS rx
-            gpioa.pa3.into_alternate(),
-        ), //rx pa3  for GPS tx
+            gpioa.pa3.into_alternate(), //rx pa3  for GPS tx
+        ), 
         Config::default().baudrate(9600.bps()), &mut rcc).unwrap().split();
 
     let gpiob = p.GPIOB.split(&mut rcc);
@@ -231,10 +233,15 @@ fn setup() -> (Tx<USART2>, Rx<USART2>, I2c<I2C2>, impl DelayNs) {
     let scl = gpiob.pb10.into_alternate().set_open_drain(); // scl on PB10
     let sda = gpiob.pb3.into_alternate().set_open_drain(); // sda on PB3
 
+    let i2c2 = I2c::new(p.I2C2, (scl, sda), 400.kHz(), &mut rcc);
+    let delay = cp.SYST.delay(&mut rcc.clocks);
+    
+    rcc.freeze(rccConfig::hsi() );
+
     (   tx2,
         rx2,
-        I2c::new(p.I2C2, (scl, sda), 400.kHz(), &mut rcc), // i2c
-        cp.SYST.delay(&mut rcc.clocks),
+        i2c2,
+        delay,
     )
 }
 
@@ -621,11 +628,14 @@ fn to_str(x: &[u8]) -> &str {
 #[entry]
 
 fn main() -> ! {
+hprintln!("main");
     let (mut _tx_gps, mut rx_gps, i2c, mut delay) = setup(); //  GPS, i2c, delay
 
     let interface = I2CDisplayInterface::new(i2c);
     let mut display = Ssd1306::new(interface, DisplaySize128x64, DisplayRotation::Rotate0)
         .into_buffered_graphics_mode();
+
+hprintln!("display.init");
     display.init().unwrap();
 
     // A symptom of improper DisplaySize setting can be clipping font on top and/or bottom.
@@ -644,83 +654,111 @@ fn main() -> ! {
         .text_color(BinaryColor::On)
         .build();
 
-    let mut line1 = Text::new("----", Point::zero(), text_style);
+    let mut line1 = Text::new("oled_gps", Point::zero(), text_style);
     let mut line2 = Text::new("----", Point::new(0, 20), text_style);
 
     line1.draw(&mut display).unwrap();
     line2.draw(&mut display).unwrap();
     display.flush().unwrap();
 
+hprintln!("delay.delay_ms(2000)");
     delay.delay_ms(2000);
 
     // Would this approach in loop give smaller code? or faster?
     // Need to avoid  mutable/immutable borrow.
-    line1.text = "xxxx";
+    line1.text = "oled_gps";
     line1.draw(&mut display).unwrap();
     line2.text = "zzzz";
     line2.draw(&mut display).unwrap();
     display.flush().unwrap();
     delay.delay_ms(1000);
 
-    // byte buffer length 80
-    let mut buffer: heapless::Vec<u8, 80> = heapless::Vec::new();
-    //hprintln!("buffer at {} of {}", buffer.len(), buffer.capacity());  //0 of 80
-    buffer.clear();
+    //sentence length 80
+    let mut sentence: heapless::Vec<u8, 80> = heapless::Vec::new();
+    // If buffer is defined here then it can be reused in loop rather than redefined,
+    // but the type is not standard across hals, so that is messy, eg
+    //let mut buffer: Result<u8, stm32f4xx_hal::nb::Error<stm32f4xx_hal::serial::Error>>;
 
-    let mut good = false;
+    //hprintln!("sentence at {} of {}", sentence.len(), sentence.capacity());  //0 of 80
+
+    sentence.clear();
+    let mut capture = false;
 
     //asm::bkpt();
 
+hprintln!("loop");
     loop {
         // see https://docs.rs/embedded-io/latest/embedded_io/trait.Read.html
-        //let _len = rx_gps.read(&mut buffer);
-        let _len = embedded_io::Read::read(&mut rx_gps, &mut buffer);
-        //hprintln!("{}", buffer);
-        //tx_con.write(&buffer).unwrap();  // echo everything to console
+        let buffer = rx_gps.read();
+        //let len = embedded_io::Read::read(&mut rx_gps, &mut buffer);
 
-//  THE LOGIC OF THIS NEEDS TO BE FIXED
-let byte= 35;  //fake
-        if byte == 36 {
-            //  $ is 36. start of a line
-            buffer.clear();
-            good = true; //start capturing line
-        };
-        if good {
-            if buffer.push(byte).is_err() || byte == 13 {
-                //end of line. \r is 13, \n is 10
-
-                //hprintln!("buffer at {} of {}", buffer.len(), buffer.capacity());
-                //hprintln!("read buffer {:?}", to_str(&buffer));
-
-                //if buffer[0..6] == [36, 71, 80, 84, 88, 84]   //$GPTXT
-                //if buffer[0..6] == [36, 71, 80, 82, 77, 67]   //$GPRMC
-
-                //$GPGLL north ~ to_str(&buffer[7..19])  east ~ to_str(&buffer[19..33])
-                //$GPRMC north = to_str(&buffer[19..31]) east = to_str(&buffer[32..45])
-
-                //if to_str(&buffer[0..6]) == "$GPRMC"           // message id
-                if &buffer[0..6] == [36, 71, 80, 82, 77, 67] {
-                    // message id $GPRMC
-                    hprintln!("{}", to_str(&buffer[..]));
-                    let north = to_str(&buffer[19..31]);
-                    hprintln!("north {}", north);
-                    let east = to_str(&buffer[32..45]);
-                    hprintln!("east {}", east);
-                    Text::new(north, Point::new(0, 0), text_style)
-                        .draw(&mut display)
-                        .unwrap();
-                    Text::new(east, Point::new(0, 20), text_style)
-                        .draw(&mut display)
-                        .unwrap();
-                    display.flush().unwrap();
-                };
-
-                buffer.clear();
-                good = false;
-                //delay.delay(4000.ms());
-                //delay.delay_ms(4000_u16);
-                delay.delay_ms(4000);
-            };
-        };
-    }
-}
+        match buffer {
+          Err(_error) =>  {},//skip  hprintln!("{:?}", error); hprintln is so slow it causes overrun in next pass of loop
+          Ok(buf) => {
+                         // push buf char into sentence
+                         if buf  == 36  {//  $ is 36. start of a line (sentence) in GPS protocol
+                             sentence.clear();
+                             capture = true; //start capturing line
+                             //hprint!("C");
+                         };
+                         if capture {
+                           if !sentence.push(buf).is_err() {
+               
+                             if buf == 13  {  //end of line (sentence). \r is 13, \n is 10
+                              //JUST TEST HERE THAT STATUS IS "A". BECAUSE PARSING IS TOO MUCH FOR THIS EXAMPLE
+                              hprintln!("{}", &sentence[7]);
+                              //let v =  &sentence.split([44]).collect();  //44=comma
+                              //hprintln!("{}", v[0] + " " + v[2]);
+                              if sentence.len() < 45 {  //discard sentence not long enough to parse and display
+                              //hprint!("X");
+                              } else {
+                                hprintln!("s");
+                                //hprintln!("sentence at {} of {}", sentence.len(), sentence.capacity());
+                                //hprintln!("read sentence {:?}", to_str(&sentence));
+                                //if sentence[0..6] == [36, 71, 80, 84, 88, 84]   //$GPTXT
+                                //if sentence[0..6] == [36, 71, 80, 82, 77, 67]   //$GPRMC
+                                //$GPRMC,125853.00,V,,,,,,,231226,,,N*73
+                                // the 3rd comma spareated field A=data valid, V=data not valid
+                                //$GPGLL north ~ to_str(&sentence[7..19])  east ~ to_str(&sentence[19..33])
+                                //$GPRMC north = to_str(&sentence[19..31]) east = to_str(&sentence[32..45])
+                                //if to_str(&sentence[0..6]) == "$GPRMC"
+                                //hprintln!("{}", to_str(&sentence));
+                                
+                                if &sentence[0..6] == [36, 71, 80, 82, 77, 67] {// display  message id $GPRMC
+                                    hprint!("p");
+                                    //hprintln!("{}", to_str(&sentence[..]));
+                                    let north = to_str(&sentence[19..31]);
+                                    //hprintln!("north {}", north);
+                                    let east = to_str(&sentence[32..45]);
+                                    //hprintln!("east {}", east);
+                                    Text::new(north, Point::new(0, 0), text_style)
+                                        .draw(&mut display)
+                                        .unwrap();
+                                    Text::new(east, Point::new(0, 20), text_style)
+                                        .draw(&mut display)
+                                        .unwrap();
+                                    display.flush().unwrap();
+                                    hprint!("f");
+                                    // don't delay in outer loop, it corrupts sentence captureion
+                                    // but could pause here after a sentence is parsed and displayed.
+                                    // (just might skip a transmitted sentence.)
+                                    //delay.delay_ms(4000);
+                                 };
+                                };
+                              let eq = "$GPRMC" == to_str(&sentence[0..6]);
+                              hprintln!("{}", eq);
+                              let eq = [36, 71, 80, 82, 77, 67] == &sentence[0..6];
+                              hprintln!("{}", eq);
+                              let eq = &sentence[0..6] == [36, 71, 80, 82, 77, 67];
+                              hprintln!("{}", eq);
+                              hprintln!("{}", to_str(&sentence));
+                              hprintln!("{:?}", &sentence);
+                              sentence.clear();
+                              capture = false;
+                              };  // end of buf == 13 else
+                            };    // end push byte not err
+                           };     // end capture
+          } // end of Ok
+        }; // end of match buffer  
+    } // end of loop
+} // end of main

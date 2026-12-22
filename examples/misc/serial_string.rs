@@ -1,11 +1,13 @@
-//! As of Oct 2023, trying with stm32f4xx and attempting eh-1.0.0-rc1 syntax.
+//! As of Dec 2026, trying with eh-1 and embedded-io.
+//! Not yet run tested. 
 
-//! Not yet run tested. It does not compile for other HALs.
+//!  See echo_by_char.rs for comparison of serial examples.
 
-//! Serial interface test writing a buffer of bytes between two usarts and
-//! echo to the computer console connected by usb-ttl dongle on another usart.
+//! Serial interface test writing a [u8] buffer  of bytes between two usarts and
+//! echo to a (computer) console connected by usb-ttl dongle on another usart.
 //! This example differs from example serial_char in that it attempts to send
 //! a whole buffer rather than a single byte.
+
 //! See example serial_char regarding the usart details, pins connections,
 //! and echo_string.rs for additional comments.
 
@@ -20,19 +22,14 @@ use panic_semihosting as _;
 use panic_halt as _;
 
 //use cortex_m::asm;
-use cortex_m::singleton;
+
 use cortex_m_rt::entry;
 use cortex_m_semihosting::hprintln;
-//use nb::block;
 
-//use core::str::from_utf8;
+use embedded_io::{Read, Write};
 
 #[cfg(feature = "stm32f0xx")] //  eg blue pill stm32f103
 use stm32f0xx_hal::{
-    dma::{
-        dma1::{C2, C3, C4, C5, C6, C7},
-        RxDma, TxDma,
-    },
     pac::Peripherals,
     pac::{USART1, USART2, USART3},
     prelude::*,
@@ -41,12 +38,12 @@ use stm32f0xx_hal::{
 
 #[cfg(feature = "stm32f0xx")]
 fn setup() -> (
-    TxDma<Tx<USART1>, C4>,
-    RxDma<Rx<USART1>, C5>,
-    TxDma<Tx<USART2>, C7>,
-    RxDma<Rx<USART2>, C6>,
-    TxDma<Tx<USART3>, C2>,
-    RxDma<Rx<USART3>, C3>,
+    Tx<USART1>,
+    Rx<USART1>,
+    Tx<USART2>,
+    Rx<USART2>,
+    Tx<USART3>,
+    Rx<USART3>,
 ) {
     let mut p = Peripherals::take().unwrap();
     let mut rcc = p.RCC.configure().sysclk(48.mhz()).freeze(&mut p.FLASH);
@@ -71,111 +68,66 @@ fn setup() -> (
 
     let (tx3, rx3) = Serial::new(p.USART3, (tx3, rx3), 9600.bps(), &mut rcc).split();
 
-    let channels = p.DMA1.split(&mut rcc.ahb);
-
-    let tx1 = tx1.with_dma(channels.4); // console
-    let rx1 = rx1.with_dma(channels.5);
-
-    let tx2 = tx2.with_dma(channels.7);
-    let rx2 = rx2.with_dma(channels.6);
-
-    let tx3 = tx3.with_dma(channels.2);
-    let rx3 = rx3.with_dma(channels.3);
-
     (tx1, rx1, tx2, rx2, tx3, rx3)
 }
 
 #[cfg(feature = "stm32f1xx")] //  eg blue pill stm32f103
 use stm32f1xx_hal::{
     pac::{Peripherals, USART1, USART2, USART3},
-    dma::dma1,
-    dma::{TxDma, RxDma, dma1::{C2, C3, C4, C5, C6, C7}},
     prelude::*,
     serial::{Config, Rx, Serial, StopBits, Tx},
 };
 
 #[cfg(feature = "stm32f1xx")]
-fn setup() ->  (TxDma<Tx<USART1>, C4>, RxDma<Rx<USART1>, C5>,
-                TxDma<Tx<USART2>, C7>, RxDma<Rx<USART2>, C6>,
-                TxDma<Tx<USART3>, C2>, RxDma<Rx<USART3>, C3> )  {
-    //fn setup() -> (
-    //    Tx<USART1>, dma1::C4,  Rx<USART1>, dma1::C5,
-    //    Tx<USART2>, dma1::C7,  Rx<USART2>, dma1::C6,
-    //    Tx<USART3>, dma1::C2,  Rx<USART3>, dma1::C3,  ) {
+fn setup() ->  (Tx<USART1>, Rx<USART1>, 
+                Tx<USART2>, Rx<USART2>,
+                Tx<USART3>, Rx<USART3>,)  {
 
-    let p = Peripherals::take().unwrap();
-    let rcc = p.RCC.constrain();
-    let clocks = rcc.cfgr.freeze(&mut p.FLASH.constrain().acr);
-    let mut afio = p.AFIO.constrain();
+    let dp = Peripherals::take().unwrap();
+    let mut rcc = dp.RCC.constrain();
 
-    let channels = p.DMA1.split();
-
-    let mut gpioa = p.GPIOA.split();
+    let mut gpioa = dp.GPIOA.split(&mut rcc);
 
     let (tx1, rx1) = Serial::new(
-        p.USART1,
+        dp.USART1,
         (
             gpioa.pa9.into_alternate_push_pull(&mut gpioa.crh), //tx pa9
             gpioa.pa10,
         ), //rx pa10
-        &mut afio.mapr,
         Config::default().baudrate(9600.bps()), //.stopbits(StopBits::STOP1
-        &clocks,
-    )
-    .split();
+        &mut rcc,
+    ).split();
 
     let (tx2, rx2) = Serial::new(
-        p.USART2,
+        dp.USART2,
         (
             gpioa.pa2.into_alternate_push_pull(&mut gpioa.crl),
             gpioa.pa3,
         ),
-        &mut afio.mapr,
         Config::default()
             .baudrate(9_600.bps())
             .parity_odd()
             .stopbits(StopBits::STOP1),
-        &clocks,
-    )
-    .split();
+        &mut rcc,
+    ).split();
 
-    let mut gpiob = p.GPIOB.split();
+    let mut gpiob = dp.GPIOB.split(&mut rcc);
 
     let (tx3, rx3) = Serial::new(
-        p.USART3,
+        dp.USART3,
         (
             gpiob.pb10.into_alternate_push_pull(&mut gpiob.crh), //rx pb10
-            gpiob.pb11,
-        ), //tx pb11
-        &mut afio.mapr,
+            gpiob.pb11, //tx pb11
+        ),
         Config::default()
             .baudrate(9_600.bps())
             .parity_odd()
             .stopbits(StopBits::STOP1),
-        &clocks,
-    )
-    .split();
+        &mut rcc,
+    ).split();
 
-    let tx1  = tx1.with_dma(channels.4);                // console
-    let rx1  = rx1.with_dma(channels.5);
-    let tx2  = tx2.with_dma(channels.7);
-    let rx2  = rx2.with_dma(channels.6);
-    let tx3  = tx3.with_dma(channels.2);
-    let rx3  = rx3.with_dma(channels.3);
-
-    //let dma1 = p.DMA1.split();
-    //let (tx1_ch, rx1_ch) = (dma1.4, dma1.5); // console
-    //let (tx2_ch, rx2_ch) = (dma1.7, dma1.6);
-    //let (tx3_ch, rx3_ch) = (dma1.2, dma1.3);
-
-    //(tx1, tx1_ch, rx1, rx1_ch, tx2, tx2_ch, rx2, rx2_ch, tx3, tx3_ch, rx3, rx3_ch)
     (tx1, rx1,   tx2, rx2,   tx3, rx3)
 }
-
-//#[cfg(any(feature = "stm32f1xx", feature = "stm32l1xx"))]
-//let channels = p.DMA1.split(&mut rcc.ahb);
-//let mut tx = txrx1.split().0.with_dma(channels.4);     //works on stm32f1xx_hal but not others
-//let (_, tx) = tx.write(b"The quick brown fox").wait(); //works on stm32f1xx_hal but not others
 
 #[cfg(feature = "stm32f3xx")] //  eg Discovery-stm32f303
 use stm32f3xx_hal::{
@@ -189,17 +141,11 @@ use stm32f3xx_hal::{
 #[cfg(feature = "stm32f3xx")]
 fn setup() -> (
     Tx<USART1, impl TxPin<USART1>>,
-    dma1::C4,
     Rx<USART1, impl RxPin<USART1>>,
-    dma1::C5,
     Tx<USART2, impl TxPin<USART2>>,
-    dma1::C7,
     Rx<USART2, impl RxPin<USART2>>,
-    dma1::C6,
     Tx<USART3, impl TxPin<USART3>>,
-    dma1::C2,
     Rx<USART3, impl RxPin<USART3>>,
-    dma1::C3,
 ) {
     let p = Peripherals::take().unwrap();
     let mut rcc = p.RCC.constrain();
@@ -256,17 +202,11 @@ fn setup() -> (
     )
     .split();
 
-    let dma1 = p.DMA1.split(&mut rcc.ahb);
-    let (tx1_ch, rx1_ch) = (dma1.ch4, dma1.ch5);
-    let (tx2_ch, rx2_ch) = (dma1.ch7, dma1.ch6);
-    let (tx3_ch, rx3_ch) = (dma1.ch2, dma1.ch3);
-
     ( tx1, rx1,  tx2, rx2,  tx3, rx3 )
 }
 
 #[cfg(feature = "stm32f4xx")] // eg Nucleo-64  stm32f411
 use stm32f4xx_hal::{
-    dma::{config, traits::StreamISR, MemoryToPeripheral, Stream4, StreamsTuple, Transfer},
     pac::{Peripherals, USART1, USART2, USART6},
     prelude::*,
     serial,
@@ -283,9 +223,10 @@ fn setup() -> (
     Rx<USART6>,
 ) {
     let dp = Peripherals::take().unwrap();
-    let rcc = dp.RCC.constrain();
-    let clocks = rcc.cfgr.freeze();
-    let gpioa = dp.GPIOA.split();
+    let mut rcc = dp.RCC.constrain();
+
+    let gpioa = dp.GPIOA.split(&mut rcc);
+
     //dp.USART1.cr1.modify(|_, w| w.rxneie().set_bit()); //need RX interrupt?
     let (tx1, rx1) = serial::Serial::new(
         dp.USART1,
@@ -296,13 +237,11 @@ fn setup() -> (
         serial::Config::default()
              .baudrate(9600.bps())
              .dma(serial::config::DmaConfig::Rx),
-        &clocks,
-    )
-    .unwrap()
-    .split();
+        &mut rcc,
+    ).unwrap().split();
 
     // Listen UART IDLE event, which will be call USART1 interrupt
-    rx1.listen_idle();
+ //    rx1.listen_idle();
 
 
 
@@ -314,10 +253,8 @@ fn setup() -> (
             gpioa.pa3.into_alternate(), //rx pa3
         ),
         Config::default().baudrate(115_200.bps()), //.parity_odd() .stopbits(StopBits::STOP1)
-        &clocks,
-    )
-    .unwrap()
-    .split();
+        &mut rcc,
+    ).unwrap().split();
 
     //dp.USART6.cr1.modify(|_, w| w.rxneie().set_bit()); //need RX interrupt?
     let (tx3, rx3) = Serial::new(
@@ -328,21 +265,8 @@ fn setup() -> (
             gpioa.pa12.into_alternate(), //rx pa12
         ), 
         Config::default().baudrate(115_200.bps()),
-        &clocks,
-    )
-    .unwrap()
-    .split();
-
-    //let channels = dp.DMA1.split();
-    //let tx1  = tx1.with_dma(channels.4);                // console
-    //let rx1  = rx1.with_dma(channels.5);
-    //let tx2  = tx2.with_dma(channels.7);
-    //let rx2  = rx2.with_dma(channels.6);
-    //let tx3  = tx3.with_dma(channels.2);
-    //let rx3  = rx3.with_dma(channels.3);
-    //let (tx1_ch, rx1_ch) = (dma1.4, dma1.5); // console
-    //let (tx2_ch, rx2_ch) = (dma1.7, dma1.6);
-    //let (tx3_ch, rx3_ch) = (dma1.2, dma1.3);
+        &mut rcc,
+    ).unwrap().split();
 
     ( tx1, rx1,  tx2, rx2,  tx3, rx3 )
 }
@@ -464,15 +388,6 @@ fn setup() -> (
     let (tx3, rx3) = dp.USART3.usart((gpiob.pb8, gpiob.pb9),
                         BasicConfig::default(), &mut rcc).unwrap().split();
 
-
-    let channels = dp.DMA.split();
-    let tx1  = tx1.with_dma(channels.4);                // console
-    let rx1  = rx1.with_dma(channels.5);
-    let tx2  = tx2.with_dma(channels.7);
-    let rx2  = rx2.with_dma(channels.6);
-    let tx3  = tx3.with_dma(channels.2);
-    let rx3  = rx3.with_dma(channels.3);
-
     (tx1, rx1, tx2, rx2, tx3, rx3)
 }
 
@@ -518,14 +433,6 @@ fn setup() -> (
         gpiob.pb10.into_alternate(),
         gpiob.pb11.into_alternate(), 
         FullConfig::default().baudrate(115_200.bps()), &mut rcc).unwrap().split();
-
-    let channels = dp.DMA1.split();
-    let tx1  = tx1.with_dma(channels.4);                // console
-    let rx1  = rx1.with_dma(channels.5);
-    let tx2  = tx2.with_dma(channels.7);
-    let rx2  = rx2.with_dma(channels.6);
-    let tx3  = tx3.with_dma(channels.2);
-    let rx3  = rx3.with_dma(channels.3);
 
     (tx1, rx1, tx2, rx2, tx3, rx3)
 }
@@ -825,72 +732,86 @@ fn setup() -> (
 
 // End of hal/MCU specific setup. Following should be generic code.
 
-const BUF_SIZE: usize = 20;
+const BUFSIZE: usize = 20;
 
 #[entry]
 fn main() -> ! {
-    // See echo_string.rs for additional comments.
-
-    // let (tx1, tx1_ch, _rx1, _rx1_ch, tx2, tx2_ch, _rx2, _rx2_ch, _tx3, _tx3_ch, rx3, rx3_ch) = setup();
-    let (tx1, _rx1,   tx2, _rx2,   _tx3, rx3 ) = setup();
-
-    // The first use of read() and write() create 2-tuple structures (buf1, send1), (buf3, recv3), and (buf2, send2).
-    // These allow the buf to be modified (even inside a loop). They are then used for additional  read() and write().
+    let (mut tx1, _rx1,   mut tx2, _rx2,   _tx3, mut rx3 ) = setup();
 
     hprintln!("testing write to console");
+    // These are not working properly on f4 (branch ioRead). See echo_string for more detail.
 
-    //send1 is 2-tuple structure (buf1, tx1)
-    let buf1 = singleton!(: [u8; BUF_SIZE] = *b"\r\ncheck console...\r\n").unwrap();
-    let mut send1 = tx1.write(buf1).wait();
+    // note that  next should be the same as tx1.write(...) but needs to disambiguated
+    //  and also note that write used next only sends the first char of string, write_all is needed.
+    let mut _send1 = embedded_io::Write::write(&mut tx1, b".fail to console .\r\n");
 
-    *send1.0 = *b"Display on console\r\n";    // modify buf with BUF_SIZE characters
-    send1 = send1.1.write(send1.0).wait();    // write to console
+    let buf: [u8; BUFSIZE] =  *b"\r\ncheck console...\r\n";
+    let _z = Write::write_all(&mut tx1, &buf);
+
+    let _z = Write::write_all(&mut tx1, &[62, 62, 62]);  // gives  >>>   
+    let _z = tx1.write_all(&[b'$']); 
+    let _z = tx1.write_all(b"...");
+    let _z = Write::write_all(&mut tx1, &[b':']);
+    let _z = Write::write_all(&mut tx1, b"...");
+    let _z = Write::write_all(&mut tx1, b"\r\nNo consol input, but watch below for more output\r\n"); 
+    let _ = Write::write(&mut tx1, b"\n");
+  //  let _ = Write::flush(&mut tx1); not sure if this does something
+
 
     hprintln!("testing  tx2 to rx3");
+    let _z = Write::write_all(&mut tx1, b"\r\ntesting  tx2 to rx3\r\n"); 
 
-    // rx process should be started before tx, or rx misses the transmition and stalls waiting.
-    let buf3 = singleton!(: [u8; BUF_SIZE] = [0; BUF_SIZE]).unwrap();
-    let mut rx = rx3.read(buf3);
+    // CHECK  rx process should be started before tx, or rx misses the transmition and stalls waiting.
 
-    //send1 using recv3 requires buf3 has same size as buf1
-    //CHECK IF buf2 REALLY NEED TO BE SAME SIZE?
-    let buf2 = singleton!(: [u8; BUF_SIZE] = [b' '; BUF_SIZE]).unwrap();
-    let tx = tx2.write(buf2);
+    let _z = Write::write_all(&mut tx2, b"send me from tx2 to rx3\r\n");
+    hprintln!("wrote");
 
-    let mut send2 = tx.wait(); //when tx is complete return 2-tuple send structure (buf2, tx2)
-    let mut recv3 = rx.wait(); //when rx is complete return 2-tuple recv structure (buf3, rx3)
+    let mut bufr: [u8; BUFSIZE]  = [62; BUFSIZE];  // 42='*'  62='>'
+    let z = Write::write_all(&mut tx1, &bufr);
+    hprintln!(" z {:?}", z);
+    let _z = Read::read_exact(&mut rx3, &mut bufr);
+    hprintln!("read");
+    let _z = Write::write_all(&mut tx1, b"received on rx3:");
+    let _z = Write::write_all(&mut tx1, &bufr);
+    let _ = Write::write(&mut tx1, b"\n");
 
-    //hprintln!("  check received = sent,  '{}' = '{}' ", from_utf8(recv3.0), from_utf8(send2.0));
-    assert_eq!(recv3.0, send2.0);
-
-    // Now recvX and sendX structures can be modified rather than assigned
-
-    // BUF_SIZE characters each
-    let buf4: &[_] = &[
-        *b"in for iter 1     \r\n",
-        *b"in for iter 2     \r\n",
-        *b"in for iter 3     \r\n",
-    ];
-
-    hprintln!(" buf4 {:?}", &buf4);
-
-    for i in buf4.iter() {
-        hprintln!(" i is '{:?}'", i);
-        //hprintln!(" i is '{:?}'", from_utf8(i));
-
-        rx = recv3.1.read(send1.0); // rx ready to receive into send1 buf
-                                    // This requires buf's have the same size
-
-        *send2.0 = *i; // BUF_SIZE characters
-        send2 = send2.1.write(send2.0).wait(); // tx and return
-
-        recv3 = rx.wait(); // rx returns
-    hprintln!(" recv3.0 {:?}", recv3.0);
-
-        //assert_eq!(recv3.0, send2.0); // check received  = sent
-        
-        send1 = send1.1.write(recv3.0).wait(); // send received to console
-    }
+//  //   let buf2 = singleton!(: [u8; BUFSIZE] = [b' '; BUFSIZE]).unwrap();
+//  //   let tx = tx2.write(buf2);
+//
+//    let mut send2 = tx.wait(); //when tx is complete return 2-tuple send structure (buf2, tx2)
+//    let mut recv3 = rx.wait(); //when rx is complete return 2-tuple recv structure (buf3, rx3)
+//
+//    //hprintln!("  check received = sent,  '{}' = '{}' ", from_utf8(recv3.0), from_utf8(send2.0));
+//    assert_eq!(recv3.0, send2.0);
+//
+//    // Now recvX and sendX structures can be modified rather than assigned
+//
+//    // BUFSIZE characters each
+//    let buf4: &[_] = &[
+//        *b"in for iter 1     \r\n",
+//        *b"in for iter 2     \r\n",
+//        *b"in for iter 3     \r\n",
+//    ];
+//
+//    hprintln!(" buf4 {:?}", &buf4);
+//
+//    for i in buf4.iter() {
+//        hprintln!(" i is '{:?}'", i);
+//        //hprintln!(" i is '{:?}'", from_utf8(i));
+//
+//        rx = recv3.1.read(send1.0); // rx ready to receive into send1 buf
+//                                    // This requires buf's have the same size
+//
+//        *send2.0 = *i; // BUFSIZE characters
+//        send2 = send2.1.write(send2.0).wait(); // tx and return
+//
+//        recv3 = rx.wait(); // rx returns
+//    hprintln!(" recv3.0 {:?}", recv3.0);
+//
+//        //assert_eq!(recv3.0, send2.0); // check received  = sent
+//        
+//        send1 = send1.1.write(recv3.0).wait(); // send received to console
+//    }
 
     hprintln!("entering empty loop. ^C to exit.");
     loop {}

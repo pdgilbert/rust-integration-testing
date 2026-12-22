@@ -1,6 +1,8 @@
+//!  NEED TO CLEANUP. THIS EXAMPLE SHOULD USE SINGLE CHARACTER, NOT [u8]
 //!   NOT HARDWARE TESTED SINCE EMBEDDED-HAL V1.0.0 CHANGES
 //!  Tested on weact-stm32g474 July 13, 2024. Partially works. 
 //!     tx2 to rx3 is working but tx3 to rx2 gives rx2.read error Framing.
+//!  See echo_by_char.rs for comparison of serial examples.
 
 //! FAILS TO COMPILE WITH stm32f4xx_hal. See
 //! https://github.com/stm32-rs/stm32f4xx-hal/issues/881 (and 721)
@@ -40,12 +42,11 @@ use panic_semihosting as _;
 use panic_halt as _;
 
 //use cortex_m::asm;
-use core::str::from_utf8;
+//use core::str::from_utf8;
 use cortex_m_rt::entry;
 use cortex_m_semihosting::hprintln;
-//use nb::block;
 
-use embedded_io::{Write};
+use embedded_io::{Read, Write};
 
 
 // setup() does all  hal/MCU specific setup and returns generic hal device for use in main code.
@@ -106,6 +107,7 @@ use stm32f1xx_hal::{
     pac::{Peripherals,USART1, USART2, USART3},
     prelude::*,
     serial::{Config, Rx, Serial, StopBits, Tx},
+    //block,
 };
 
 #[cfg(feature = "stm32f1xx")]
@@ -773,42 +775,78 @@ fn setup() -> (
 #[entry]
 fn main() -> ! {
     //see  examples/echo_by_char.rs for additional comments.
-    hprintln!("initializing ...");
-
-    let mut received:  [u8; 80] = [0; 80];
-    let mut received2: [u8; 80] = [0; 80];
-    //let rec_byte: u8 = 0;
 
     let (mut tx1, _rx1, mut tx2, mut rx2, mut tx3, mut rx3) = setup();
 
+    let mut buf_r: [u8; 1] = [0];
+
     hprintln!("test write to console ...");
-    tx1.write_all("\r\nconsole connect check.\r\n".as_bytes()).unwrap();
-//    for byte in b"\r\nconsole connect check.\r\n" {
-//        #[cfg(feature = "stm32f4xx")]
-//        block!(tx1.write(*byte)).ok();
-//        #[cfg(not(feature = "stm32f4xx"))]
-//        block!(tx1.write_byte(*byte)).ok();
-//    }
+
+    for byte in b"\r\ntest write to console ...\r\n" {
+        let _z = Write::write(&mut tx1, &[*byte]);   //embedded_io::Write
+        //let _z = tx1.write_u8(*byte)); 
+        //let _z = tx1.write(*byte); 
+        //block!(tx1.bwrite_all(&[byte]).unwrap()).unwrap();
+    }
 
     hprintln!("testing  tx2 to rx3");
-    hprintln!("   sending on tx2 ...");
+    for byte in b"\r\ntesting  tx2 to rx3\r\n" {let _ = Write::write(&mut tx1, &[*byte]); }
 
-    let send = b'X';
+    // Write `X` and wait until the write is successful  X=88 Y=217 Z=218
+    hprintln!("   sending X on tx2 ...");
+    for byte in b"\r\n   sending X on tx2 ...\r\n" {let _ = Write::write(&mut tx1, &[*byte]); }
 
-    // Write `X` and wait until the write is successful
-    tx2.write_all(&[send]).unwrap(); 
-    tx2.flush().unwrap(); 
+    let _z = Write::write(&mut tx2,  &[b'Y']);          //embedded_io::Write
+    let  z = Read::read(&mut rx3, &mut buf_r).unwrap(); //embedded_io::Read
 
-    hprintln!("   receiving on rx3 ...");
+    hprintln!("   received {:?} on rx3 ...", buf_r);
+    hprintln!("   received Result {:?}", z);
+    for byte in b"\r\n  received on rx3:" {let _ = Write::write(&mut tx1, &[*byte]); }
+    let _z = Write::write(&mut tx1, &buf_r);
+    let _z = Write::write(&mut tx1, &[b'\r']);
+    let _z = Write::write(&mut tx1, &[b'\n']);
+
+
+    // Write  XYZ  and wait until the write is successful  X=88 Y=217 Z=218  y=121 z=122
+    let mut recv: [u8; 3] = [0; 3];
+
+    hprintln!("   sending Xyz on tx2 ...");
+    for byte in b"\r\n   sending Xyz on tx2 ...\r\n" {let _ = Write::write(&mut tx1, &[*byte]); }
+
+    let xyz = b"Xyz";
+    // Something is strange here. "Xyz" works, but with "XYZ" the Y and Z get mangled
+    for byte in xyz {let _ = Write::write(&mut tx2, &[*byte]); }
+
+    let _z = Read::read(&mut rx3, &mut buf_r).unwrap();
+    recv[0] = buf_r[0];
+    let _z = Read::read(&mut rx3, &mut buf_r).unwrap(); 
+    recv[1] = buf_r[0];
+    let  z = Read::read(&mut rx3, &mut buf_r).unwrap(); 
+    recv[2] = buf_r[0];
+    //let _z = Write::write(&mut tx1, &[buf_r[0]]); 
+    //let _z = Write::write(&mut tx1, &[recv[2]]); 
+    //let _z = Write::write(&mut tx1, &[recv[2]]); 
+    //let _z = Write::write(&mut tx1, &[b'Z']);
+    //let _z = Write::write(&mut tx1, &[xyz[2]]);
+
+    hprintln!("   received {:?} on rx3 ...", recv);
+    hprintln!("   received Result {:?}", z);
+    for byte in b"\r\n  received on rx3:" {let _ = Write::write(&mut tx1, &[*byte]); }
+    for byte in recv {let _ = Write::write(&mut tx1, &[byte]); }
+    let _z = Write::write(&mut tx1, &[b'\r']);
+    let _z = Write::write(&mut tx1, &[b'\n']);
 
     // Read the byte that was just send. Blocks until the read is complete
     // see https://docs.rs/embedded-io/latest/embedded_io/trait.Read.html
     // See https://github.com/stm32-rs/stm32f4xx-hal/issues/721
-    let len = embedded_io::Read::read(&mut rx3, &mut received).unwrap();
-    //let len = rx3.read(&mut received).unwrap();
+    //let len = embedded_io::Read::read(&mut rx3, &mut received).unwrap();
+    //let received = embedded_io::Read::read(&mut rx3).unwrap();
+    //let received = rx3.read().unwrap();
 
-    hprintln!("   length received on rx3: {}", len);
-    hprintln!("   checking tx2 to rx3 received = send,  {:?} = {:?} byte", received[0], send );
+    //hprintln!("   length received on rx3: {}", len());
+    //hprintln!("   checking tx2 to rx3 received = send,  {:?} = {:?} byte", received[0], send );
+//    hprintln!("   length received on rx3: is 1");
+//    hprintln!("   checking tx2 to rx3 received = send,  {:?} = {:?} byte", received, send );
 
     // The send byte should be the one received
     //assert_eq!( received, send,   "testing received = send,  {} = {}", received, send );
@@ -819,63 +857,63 @@ fn main() -> ! {
     // Note that send above was u8 byte (b'X') because tx.write() requires that, but
     //    hprintln!() needs a str and from_utf8() needs a slice, thus [send].
 
-    hprintln!("      tx2 to rx3[0]  characters,  {} = {}",
-        from_utf8(&[received[0]]).unwrap(),
-        from_utf8(&[send]).unwrap()
-    );
+ //    hprintln!("      tx2 to rx3[0]  characters,  {} = {}",
+ //        //from_utf8(&[received[0]]).unwrap(),
+ //        from_utf8(&[received]).unwrap(),
+ //        from_utf8(&[send]).unwrap()
+ //    );
 
-    hprintln!("   sending received to console on tx1 ...");
+//    hprintln!("   sending received to console on tx1 ...");
+//
+//    tx1.bwrite_all("\r\ntx2 to rx3 with X\r\n".as_bytes()).unwrap();
+//    //tx1.write_all(&received).unwrap();
+//    tx1.bwrite_all(&[received]).unwrap();
+//    tx1.bwrite_all("\r\n".as_bytes()).unwrap();
+//
+//    // Trigger a breakpoint
+//    // asm::bkpt();
+//
+//
+//
+//    hprintln!("testing  tx3 to rx2");
+//    hprintln!("   sending on tx3 ...");
+//    tx1.bwrite_all("\r\ntx3 to rx2 with Y\r\n".as_bytes()).unwrap();
+//
+//    let send = b'Y';
+//
+//    // Write `Y` and wait until the write is successful
+//
+//    tx3.bwrite_all(&[send]).unwrap();
+//    tx3.flush().unwrap(); 
+//
+//    // hprintln here can slow enough that transmition is missed
+//    //hprintln!("   receiving on rx2 ...");
+//
+//    // Read the byte that was just send. Blocks until the read is complete
+//
+//    //let len = match rx2.read(&mut received2) {  
+//    //let len = match embedded_io::Read::read(&mut rx2, &mut received2) { 
+//    let len = match embedded_io::Read::read(&mut rx2, &mut [received2]) { 
+//        Ok(length)   =>  length,
+//        Err(e) =>  {hprintln!("   rx2.read error {:?}", e);    
+//                    //panic!("panic");
+//                    999
+//                   },
+//    };
+//
+//    hprintln!("   length received on rx2: {}", len);
+//    //hprintln!("   checking tx3 to rx2 received = send,  {:?} = {:?}  byte", received2[0], send);
+//    hprintln!("   checking tx3 to rx2 received = send,  {:?} = {:?}  byte", received2, send);
+//
+//    // The send byte should be the one received
+//    //assert_eq!(received2[0], send, "testing received2 = send,  {} = {}", received2[0], send);
+//
+//    hprintln!("      tx3 to rx2[0] characters,  {} = {}",
+//        //from_utf8(&[received2[0]]).unwrap(),
+//        from_utf8(&[received2]).unwrap(),
+//        from_utf8(&[send]).unwrap()
+//    );
 
-    tx1.write_all("\r\ntx2 to rx3 with X\r\n".as_bytes()).unwrap();
-    tx1.write_all(&received).unwrap();
-    tx1.write_all("\r\n".as_bytes()).unwrap();
-
-    // Trigger a breakpoint
-    // asm::bkpt();
-
-
-
-    hprintln!("testing  tx3 to rx2");
-    hprintln!("   sending on tx3 ...");
-    tx1.write_all("\r\ntx3 to rx2 with Y\r\n".as_bytes()).unwrap();
-
-    let send = b'Y';
-
-    // Write `Y` and wait until the write is successful
-
-    tx3.write_all(&[send]).unwrap();
-    tx3.flush().unwrap(); 
-
-    // hprintln here can slow enough that transmition is missed
-    //hprintln!("   receiving on rx2 ...");
-
-    // Read the byte that was just send. Blocks until the read is complete
-
-    //let len = match rx2.read(&mut received2) {  
-    let len = match embedded_io::Read::read(&mut rx2, &mut received2) { 
-        Ok(length)   =>  length,
-        Err(e) =>  {hprintln!("   rx2.read error {:?}", e);    
-                    //panic!("panic");
-                    999
-                   },
-    };
-
-    hprintln!("   length received on rx2: {}", len);
-    hprintln!("   checking tx3 to rx2 received = send,  {:?} = {:?}  byte", received2[0], send);
-
-    // The send byte should be the one received
-    //assert_eq!(received2[0], send, "testing received2 = send,  {} = {}", received2[0], send);
-
-    hprintln!("      tx3 to rx2[0] characters,  {} = {}",
-        from_utf8(&[received2[0]]).unwrap(),
-        from_utf8(&[send]).unwrap()
-    );
-
-    hprintln!("   sending received from rx2  to console on tx1 ...");
-
-    tx1.write_all(b"tx3 to rx2 test with Y\r\n").unwrap();
-    tx1.write_all(&received2).unwrap();
-    tx1.write_all(b"\r\n").unwrap();
 
     // Trigger a breakpoint to inspect the values
     //asm::bkpt();
@@ -883,3 +921,4 @@ fn main() -> ! {
     hprintln!("entering empty loop. ^C to exit.");
     loop {}
 }
+

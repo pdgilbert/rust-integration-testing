@@ -1,10 +1,10 @@
-//!   NOT HARDWARE TESTED SINCE EMBEDDED-HAL V1.0.0 CHANGES
-//!  Tested on weact-stm32g474 July 12, 2024.
+//!  Tested working on blackpill f401 and bluepill Dec 15, 2026 with embedded-hal V1.0.0
+//!     using my ioRead branch  for stm32f4xx_hal, preparing for PR.
+//!  See echo_by_char.rs for comparison of serial examples.
+
+//!  Tested on weact-stm32g474 July 12, 2024. (not embedded-hal V1.0.0)
 //!  Works, but looping is so fast that read buffer only ever has 0 or 1 length.
 //!  This does not give a very good test of buffered read and it is possible that chars are lost.
-
-//! FAILS TO COMPILE WITH stm32f4xx_hal. See
-//! https://github.com/stm32-rs/stm32f4xx-hal/issues/721
 
 //! Serial interface read GPS one usart and write on another usart to USB-TTL console (minicom).
 //!
@@ -20,7 +20,7 @@
 //!
 //! See examples/serial_char.rs for notes about connecting usart1 to
 //!   serial-usb converter on computer for console output.
-//! That file also has for more notes regarding setup below.
+//! That file also has more notes regarding setup below.
 
 #![deny(unsafe_code)]
 #![no_main]
@@ -39,8 +39,7 @@ use cortex_m_semihosting::hprintln;
 //use nb::block;
 
 // see  embedded-hal/embedded-io/src/lib.rs re Read, Write, BufRead
-//use embedded_io::{Read, Write};
-use embedded_io::{Write};
+use embedded_io::{Read, Write};
 
 // setup() does all  hal/MCU specific setup and returns generic hal device for use in main code.
 
@@ -76,18 +75,19 @@ fn setup_from_dp(dp: Peripherals) -> (Tx<USART1>, Rx<USART1>, Tx<USART2>, Rx<USA
 
 #[cfg(feature = "stm32f1xx")] //  eg blue pill stm32f103
 use stm32f1xx_hal::{
-    pac::{Peripherals, USART1, USART3},
+    pac::{Peripherals, USART1, USART2},
     prelude::*,
     serial::{Config, Rx, Serial, StopBits, Tx},
 };
 
 #[cfg(feature = "stm32f1xx")]
-fn setup_from_dp(dp: Peripherals) -> (Tx<USART1>, Rx<USART1>, Tx<USART3>, Rx<USART3>) {
-    let p = Peripherals::take().unwrap();
+fn setup_from_dp(dp: Peripherals) -> (Tx<USART1>, Rx<USART1>, Tx<USART2>, Rx<USART2>) {
+    //let dp = Peripherals::take().unwrap();
     let mut rcc = dp.RCC.constrain();
     // let mut rcc = dp.RCC.constrain().freeze(
     //                        rccConfig::hse(8.MHz()) .sysclk(72.MHz()) .pclk1(36.MHz()),
     //                        &mut dp.FLASH.constrain().acr );
+
     let mut gpioa = dp.GPIOA.split(&mut rcc);
 
     let (tx1, rx1) = Serial::new(
@@ -102,18 +102,18 @@ fn setup_from_dp(dp: Peripherals) -> (Tx<USART1>, Rx<USART1>, Tx<USART3>, Rx<USA
     )
     .split();
 
-    let mut gpiob = p.GPIOB.split(&mut rcc);
-    let (tx3, rx3) = Serial::new(
-        p.USART3,
-        (   gpiob.pb10.into_alternate_push_pull(&mut gpiob.crh), //tx pb10  for GPS rx
-            gpiob.pb11,                                          //rx pb11  for GPS tx
+    //let mut gpiob = dp.GPIOB.split(&mut rcc);
+    let (tx2, rx2) = Serial::new(
+        dp.USART2,
+        (   gpioa.pa2.into_alternate_push_pull(&mut gpioa.crl), //tx CHANGED FROM pb10  for GPS rx
+            gpioa.pa3,                                          //rx CHANGED FROM pb11  for GPS tx
         ),
         Config::default().baudrate(9_600.bps()),
         &mut rcc,
     )
     .split();
 
-    (tx1, rx1, tx3, rx3)
+    (tx1, rx1, tx2, rx2)
 }
 
 
@@ -531,7 +531,8 @@ fn setup_from_dp(dp: Peripherals) -> (Tx<USART1>, Rx<USART1>, Tx<USART2>, Rx<USA
 fn main() -> ! {
 
     // byte buffer up to 80  u8 elements on stack
-    let mut buffer_r: [u8; 80] = [0; 80];
+    // This could be  [u8; 80] but loop is so fast that there is (usually) at most one character.
+    let mut buffer_r: [u8; 2] = [0; 2];  // 2 is just in case.
 
     //let mut buffer: heapless::Vec<u8, 80> = heapless::Vec::new();
     //hprintln!("buffer at {} of {}", buffer.len(), buffer.capacity()); //0 of 80
@@ -540,13 +541,17 @@ fn main() -> ! {
     let dp = Peripherals::take().unwrap();
     let (mut tx_con, mut _rx_con, mut _tx_gps, mut rx_gps) = setup_from_dp(dp); // console, GPS
 
+    hprintln!("about to write >>> to console");
     let gt: u8 = 62;
-    tx_con.write_all(&[gt, gt, gt]).unwrap();
-    tx_con.write_all("\r\nconsole connect check.\r\n\r\n".as_bytes()).unwrap();  
+    Write::write(&mut tx_con, &[gt, gt, gt]).unwrap();   // embedded_io::Write
+    hprintln!("about to write > to console 3");
     tx_con.write_all(&[gt]).unwrap();
+//    hprintln!("about to write to console 2b");
+//    embedded_io::Write::write(&mut tx_con, b"\r\nconsole connect check.\r\n\r\n").unwrap();  
+//    hprintln!("about to write to console 2");
+//    tx_con.write_all("\r\nconsole connect check.\r\n\r\n".as_bytes()).unwrap();  
 
     // read gps on usart2
-    hprintln!("about to read GPS");
     hprintln!("going into GPS read/write loop ^C to exit ...");
 
     // note that putting hprintln! in loop slows it too much and loses data.
@@ -558,32 +563,27 @@ fn main() -> ! {
         // But the GPS serial is slow so the buffer usually has 0 or 1 char in each pass of the loop.
 
         // See https://github.com/stm32-rs/stm32f4xx-hal/issues/721
-        let len = embedded_io::Read::read(&mut rx_gps, &mut buffer_r);
+        let len = Read::read(&mut rx_gps, &mut buffer_r);  //embedded_io::Read
         //let len = rx_gps.read(&mut buffer_r);
-        // hprintln!(" buffer_r {:?}",  buffer_r);
-        // hprintln!(" buffer {:?}",  buffer);
-        // hprintln!(" buffer len {:?}",  buffer.len());
 
         match len {
           Ok(length) => {  if length != 0 {
-                              //if buffer[0]  == 36  {//  $ is 36. start of a line (sentence) in GPS protocol
                               if buffer_r[0]  == 36  {//  $ is 36. start of a line (sentence) in GPS protocol
                                  //tx_con.write(&[gt]).unwrap();  // show > for new sentence
-                                 embedded_io::Write::write(&mut tx_con, &[gt]).unwrap();  // show > for new sentence
+                                 Write::write(&mut tx_con, &[gt]).unwrap();  // show > for new sentence
+                                 //Write::write(&mut tx_con, &[b'$']).unwrap();  // show $ for new sentence
                               };
-                              // possibly write_all() should be used, but something does not work.
-                              // With write() part of the buffer may be lost?
-                              //tx_con.write(&buffer_r).unwrap(); // echo everything to console
-                              embedded_io::Write::write(&mut tx_con, &buffer_r).unwrap(); // echo everything to console
+                              Write::write(&mut tx_con, &buffer_r).unwrap(); // echo everything to console
                               //let _ = tx_con.flush();
-                              let _ = embedded_io::Write::flush(&mut tx_con);
-                              //tx_con.write_all(&buffer).unwrap(); // echo everything to console
+                              let _ = Write::flush(&mut tx_con);
                            };
                         },
-          Err(_error) =>  {//tx_con.write("x".as_bytes()).unwrap(); // would be good to have actual error rather than assume overrun
+         // Err(nb::Error::WouldBlock) => {},  // nothing read, keep polling
+         // Err(nb::Error::Other(_e))  => {},  // a real error, keep polling
+           Err(_error) =>  {//tx_con.write("x".as_bytes()).unwrap(); // would be good to have actual error rather than assume overrun
                            // tx_con.write_all("Overrun\r\n".as_bytes()).unwrap(); // would be good to have actual error rather than assume overrun
                            //hprintln!("{:?}", error); //this is so slow it causes overrun in next pass of loop
                           },
-       };
+        };
     }
 }

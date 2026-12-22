@@ -1,7 +1,20 @@
-//! Echo console input back to console +  rprintln output (previously used semihost hprintln), char by char
+//!  NEED TO CLEANUP. THIS EXAMPLE SHOULD USE SINGLE CHARACTER, NOT [u8]
+//! Echo console input back to console + semihost hprintln output (or rprintln ).
+//! See https://github.com/stm32-rs/stm32f4xx-hal/issues/721  and issues/??
+//!  Compare
+//!     echo_by_char      transmit single u8 characters to and from a console
+//!     echo_string       transmit multiple [u8] characters to and from a console
+//!     echo_string_dma   transmit multiple [u8] characters to and from a console using dma
+//!     serial_char       transmit single u8 characters between two usarts and to a console
+//!     serial_string     transmit multiple [u8] characters between two usarts and to a console
+//!     serial_string_dma transmit multiple [u8] characters between two usarts and to a console using dma
+//! working    gps_rw      read multiple [u8] characters from serial gps and write to a console
+//!     oled_gps          read multiple [u8] characters from serial gps and write to an i2c ssd display
+//!     lora_spi_gps     read multiple [u8] characters from serial gps and transmit by spi LoRa
 //!
-//! Connect the Tx pin pa9  to the Rx pin of usb-ttl converter
-//! Connect the Rx pin pa10 to the Tx pin of usb-ttl converter
+//! 
+//! Connect the Tx pin (bluepill/blackpill pa9)  to the Rx pin of usb-ttl converter
+//! Connect the Rx pin (bluepill/blackpill pa10) to the Tx pin of usb-ttl converter
 //! Set up the serial console (e.g. minicom) with the same settings used here.
 //! (Using 9600bps, could be higher but needs serial console to be the same.)
 
@@ -16,7 +29,7 @@ use panic_semihosting as _;
 use panic_halt as _;
 
 //use rtt_target::{rprintln, rtt_init_print};
-use cortex_m_semihosting::hprintln;
+use cortex_m_semihosting::{hprintln, hprint};
 
 use cortex_m_rt::entry;
 
@@ -33,6 +46,8 @@ use cortex_m_rt::entry;
 //use core::str::from_utf8;
 
 //use embedded_hal::serial;
+
+use nb::block;
 
 // setup() does all  hal/MCU specific setup and returns generic hal device for use in main code.
 
@@ -65,7 +80,7 @@ fn setup() -> (Tx<USART1>, Rx<USART1>) {
 use stm32f1xx_hal::{
     pac::{Peripherals, USART1},
     prelude::*,
-    serial::{Config, Rx, Serial, Tx},
+    serial::{Config, Rx, Serial, Tx, StopBits},
 };
 
 #[cfg(feature = "stm32f1xx")]
@@ -80,7 +95,10 @@ fn setup() -> (Tx<USART1>, Rx<USART1>) {
          gpioa.pa10, //rx pa10
         ), 
         //&mut afio.mapr,
-        Config::default().baudrate(9600.bps()), //.stopbits(StopBits::STOP1),
+        Config::default()
+            .baudrate(9_600.bps())
+            .parity_none()
+            .stopbits(StopBits::STOP1),
         &mut rcc,
     )
     .split()
@@ -376,64 +394,57 @@ fn setup() -> (Tx<USART1>, Rx<USART1>) {
 
 #[entry]
 fn main() -> ! {
-    //rtt_init_print!();
-    //rprintln!("echo_by_char example");
-    //when trying rtt again see https://github.com/probe-rs/probe-rs/issues/1384
+    hprintln!("echo_by_char example");
 
     let (mut tx1, mut rx1) = setup();
 
-    hprintln!("test write to console ...");
-    //rprintln!("test write to console ...");
+    hprintln!("write to console ...for byte...Type (slowly)... ");
 
-    //tx1.write(b"\r\nconsole connect check.\r\n").ok();
-    embedded_io::Write::write(&mut tx1, b"\r\nconsole connect check.\r\n").ok();
-    //embedded_hal::Write::write(&mut tx1, b"\r\nconsole connect check.\r\n").ok();
-
-//    for byte in b"\r\nconsole connect check.\r\n" {
-//        #[cfg(not(feature = "stm32h7xx"))]
-//        block!(tx1.write(*byte)).ok();
-//        #[cfg(feature = "stm32h7xx")]
-//        block!(tx1.write_byte(*byte)).ok();
-//    }
-
-    hprintln!("test read and write by char. Please type into the console ...");
-
-    //tx1.write(b"test read and write by char. Please type into the console ...").ok();
-    embedded_io::Write::write(&mut tx1, b"test read and write by char. Please type into the console ...").ok();
-    //embedded_hal::Write::write(&mut tx1, b"test read and write by char. Please type into the console ...").ok();
-
-    //rprintln!("test read and write by char. Please type into the console ...");
-    //writeln!(tx1, "\r\nPlease type (slowly) into the console below:\r\n").unwrap();
-//    for byte in b"\r\nType (slowly) below:\r\n" {
-//        #[cfg(not(feature = "stm32h7xx"))]
-//        block!(tx1.write(*byte)).ok();
-//        #[cfg(feature = "stm32h7xx")]
-//        block!(tx1.write_byte(*byte)).ok();
-//    }
-
-    let mut buffer: [u8; 5] = [0; 5];  // could be length 1 for a byte
-
-    loop {
-        // Read a byte and write
-        // let _len = rx1.read(&mut buffer);
-        let _len = embedded_io::Read::read(&mut rx1, &mut buffer);
-        //let _len = rx1.read_exact(&mut buffer);
-
-//        #[cfg(not(feature = "stm32h7xx"))]
-//        let received = block!(rx1.read()).unwrap();
-//        #[cfg(feature = "stm32h7xx")]
-//        let received = block!(rx1.read_byte()).unwrap();
-
-        //hprintln!("received");  // for debugging
-
-//        tx1.write(&buffer).ok();
-        embedded_io::Write::write(&mut tx1, &buffer).ok();
-//        #[cfg(not(feature = "stm32h7xx"))]
-//        block!(tx1.write(received)).ok();
-//        #[cfg(feature = "stm32h7xx")]
-//        block!(tx1.write_byte(received)).ok();
-
-        hprintln!("{:?}", &buffer);
-        //rprintln!("{}", from_utf8(&[buffer]).unwrap());
+    for byte in b"\r\nType (slowly) below:\r\n" {
+        block!(tx1.write_u8(*byte)).unwrap();  // works
+        //block!(tx1.write(*byte)).unwrap(); // works and partially affects loop read?
+        //embedded_io::Write::write(&mut tx1, &[*byte]).unwrap();  // works
+        //block!(embedded_io::Write::write(&mut tx1, &[*byte]).unwrap());
     }
+
+    //let mut buffer: [u8; 1] = [0; 1];  // length 1 for a byte
+    //let mut buffer: u8 = 0;  
+
+hprintln!("loop...");
+
+    loop {// Read a byte and write
+        //let buffer: u8 = block!(rx1.read()).unwrap();  //stalls
+        //let len = embedded_io::Read::read(&mut rx1, &mut buffer); // lots of [0]
+        //let _len = block!(rx1.read_exact(&mut buffer));
+        
+        let buffer = rx1.read(); //Result::unwrap()` on an `Err` value: WouldBlock
+
+hprintln!("{:?}", &buffer);
+
+        match buffer {
+          Ok(b) => {hprint!("{:?}", b);
+                    block!(tx1.write_u8(b)).unwrap();
+                    //embedded_io::Write::write(&mut tx1, &b).ok();
+                    //let _ = embedded_io::Write::flush(&mut tx1);
+                   }
+          Err(nb::Error::WouldBlock) => {},  // nothing read, keep polling
+          Err(nb::Error::Other(_e))  => {},  // a real error, keep polling
+        }
+
+//hprintln!("{:?}  {:?}",1, &buffer);
+//let z = embedded_io::Write::write(&mut tx1, &buffer).ok();
+//hprintln!("{:?}",z);
+//block!(tx1.write_u8(buffer)).unwrap();
+
+//        match len {
+//          Ok(length) => { if length != 0 {hprintln!("{:?}", &buffer);
+//                                          block!(tx1.write_u8(buffer)).unwrap();
+//                                          //embedded_io::Write::write(&mut tx1, &buffer).ok();
+//                                          //let _ = embedded_io::Write::flush(&mut tx1);
+//                                         }
+//                          }
+//          Err(_error) => {}
+//        }
+         
+   }
 }

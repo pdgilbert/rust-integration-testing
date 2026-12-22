@@ -1,5 +1,6 @@
 //! Serial interface read GPS on usart and transmit with LoRa using crate radio_sx127x (on SPI).
 //! See example lora_spi_send for more details.
+//!  See echo_by_char.rs for comparison of serial examples.
 
 #![no_std]
 #![no_main]
