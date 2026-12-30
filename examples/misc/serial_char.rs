@@ -44,7 +44,7 @@ use panic_halt as _;
 //use cortex_m::asm;
 //use core::str::from_utf8;
 use cortex_m_rt::entry;
-use cortex_m_semihosting::hprintln;
+use cortex_m_semihosting::{hprint, hprintln};
 
 use embedded_io::{Read, Write};
 
@@ -772,67 +772,191 @@ fn setup() -> (
 
 // End of hal/MCU specific setup. Following should be generic code.
 
+fn writestr(tx:&mut Tx<USART1>, s:&str) -> ()  {
+   // This is for writing to console, assuming it is on USART1
+   // And also to hprint
+   // Replaces, for example, 
+   //    for byte in b"\r\ntesting  tx2 to rx3\r\n" {let _ = Write::write(&mut tx1, &[*byte]); }
+  
+   hprint!("{:?}", s);
+   for byte in s.as_bytes() {let _ = Write::write(tx, &[*byte]); }
+   ()
+}
+
+fn writeln(tx:&mut Tx<USART1>, s:&str) -> ()  {
+   // This is for writing to console, assuming it is on USART1
+   // And also to hprintln
+   // Replaced, for example, 
+   //    for byte in b"\r\ntesting  tx2 to rx3\r\n" {let _ = Write::write(&mut tx1, &[*byte]); }
+   hprintln!("{:?}", s);
+   for byte in s.as_bytes() {let _ = Write::write(tx, &[*byte]); }
+       //let _z = tx.write_u8(*byte)); 
+       //let _z = tx.write(*byte); 
+       //block!(tx.bwrite_all(&[byte]).unwrap()).unwrap();
+   let _z = Write::write(tx, &[b'\r']);
+   let _z = Write::write(tx, &[b'\n']);
+   ()
+}
+
+//use core::fmt::NumBuffer;
+fn checkTrans<'a>(tx:&mut Tx<USART2>, rx:&mut Rx<USART3>, b:&'a u8) -> (bool,  u8)  {
+   // return 2-tuple (bool, u8) = T or F if b sent gets returned, and actual value returned
+   //let mut buf = NumBuffer::new();
+   //let r = b.format_into(&mut buf);
+   let mut buf_r: [u8; 1] = [0];
+   let _ = Write::write(tx, &[*b]);
+   let  z = Read::read(rx, &mut buf_r).unwrap(); 
+   (buf_r[0] == *b,  buf_r[0]) 
+}
+
 #[entry]
 fn main() -> ! {
     //see  examples/echo_by_char.rs for additional comments.
+
+use core::str::from_utf8;
+assert_eq!(b'X', 88);   
+
+//hprintln!("x is {} and should be 120", b'x');
+//hprintln!("y is {} and should be 121", b'y');
+//hprintln!("z is {} and should be 122", b'z');
+//
+//hprintln!("X is {} and should be 88", b'X');
+//hprintln!("Y is {} and should be 89", b'Y');
+//hprintln!("Z is {} and should be 90", b'Z');
+//
+//hprintln!("Xyz is {:?} and should be [88, 121, 122]", "Xyz".as_bytes());
+//hprintln!("Xyz is {:?} and should be [88, 121, 122]",  b"Xyz");
+//hprintln!("XYZ is {:?} and should be [88,  89,  90]",  b"XYZ");
+//hprintln!("XyZ is {:?} and should be [88, 121,  90]",  b"Xyz");
+//
+//hprintln!("[88, 121, 122] is {} and should be Xyz", from_utf8(&[88, 121, 122]).unwrap());
+//hprintln!("[88,  89,  90] is {} and should be XYZ", from_utf8(&[88,  89,  90]).unwrap());
+//hprintln!("[88, 121,  90] is {} and should be XyZ", from_utf8(&[88, 121,  90]).unwrap());
+//
+//hprintln!("X to byte and back to utf8 gives {}", from_utf8(&[b'X']).unwrap() );
+//hprintln!("Y to byte and back to utf8 gives {}", from_utf8(&[b'Y']).unwrap() );
+//hprintln!("Z to byte and back to utf8 gives {}", from_utf8(&[b'Z']).unwrap() );
 
     let (mut tx1, _rx1, mut tx2, mut rx2, mut tx3, mut rx3) = setup();
 
     let mut buf_r: [u8; 1] = [0];
 
-    hprintln!("test write to console ...");
+    writeln(&mut tx1, "test write to console ...");
+    writeln(&mut tx1, "testing  tx2 to rx3");
 
-    for byte in b"\r\ntest write to console ...\r\n" {
-        let _z = Write::write(&mut tx1, &[*byte]);   //embedded_io::Write
-        //let _z = tx1.write_u8(*byte)); 
-        //let _z = tx1.write(*byte); 
-        //block!(tx1.bwrite_all(&[byte]).unwrap()).unwrap();
-    }
+    // this is to demonstration of which u8 transmit and which do not.
+    //for byte in u8::MIN..=u8::MAX {   // 0u8..=225    87u8..=91u8  
+    //  hprint!("{:?}", byte);
+    //  let _z = Write::write(&mut tx1,  &[byte]);          
+    //
+    //  let r =  checkTrans(&mut tx2, &mut rx3, &byte); 
+    //  if r.0 {
+    //      writeln(&mut tx1, "  ok")
+    //  } else {                            
+    //      writestr(&mut tx1, " failed. Received as ");
+    //      hprintln!("{:?}", r.1);
+    //      let _z = Write::write(&mut tx1, &[r.1]);          
+    //  }; 
+    //}; 
+    ////concat!(89, " fail" )}   //+ " received as " + buf_r[0].format_into(&mut buf)}
 
-    hprintln!("testing  tx2 to rx3");
-    for byte in b"\r\ntesting  tx2 to rx3\r\n" {let _ = Write::write(&mut tx1, &[*byte]); }
+//    // Write  [89]  
+//    writeln(&mut tx1, "   sending [89] on tx2 ...");
+//    let _z = Write::write(&mut tx2,  &[89]);          
+//    let  z = Read::read(&mut rx3, &mut buf_r).unwrap(); 
+// 
+//    writeln(&mut tx1, "  sent on tx2:");
+//    let _z = Write::write(&mut tx1, &[89]);
+//    let _z = Write::write(&mut tx1, &[b'\n']);
+//
+//    writeln(&mut tx1, "  received on rx3:"); // X=88 Y=217 ?   Z=218 ?
+//    hprintln!("{:?} ", buf_r);
+//    let _z = Write::write(&mut tx1, &buf_r);
+//    let _z = Write::write(&mut tx1, &[b'\r']);
+//    let _z = Write::write(&mut tx1, &[b'\n']);
+//
+//    hprintln!("   received Result {:?}", z);
+//
+//    // Write  Y  
+//    writeln(&mut tx1, "   sending `Y` on tx2 ...");
+//    let y = [b'Y']; 
+//    let _z = Write::write(&mut tx2,  &y);          
+//    let  z = Read::read(&mut rx3, &mut buf_r).unwrap(); 
+// 
+//    writeln(&mut tx1, "  sent on tx2:");
+//    hprintln!("{:?} ", y);
+//    let _z = Write::write(&mut tx1, &y);
+//    let _z = Write::write(&mut tx1, &[b'\r']);
+//    let _z = Write::write(&mut tx1, &[b'\n']);
+//
+//    writeln(&mut tx1, "  received on rx3:"); // X=88 Y=217 Z=218
+//    hprintln!("{:?} ", buf_r);
+//    let _z = Write::write(&mut tx1, &buf_r);
+//    let _z = Write::write(&mut tx1, &[b'\r']);
+//    let _z = Write::write(&mut tx1, &[b'\n']);
+//
+//    hprintln!("   received Result {:?}", z);
 
-    // Write `X` and wait until the write is successful  X=88 Y=217 Z=218
-    hprintln!("   sending X on tx2 ...");
-    for byte in b"\r\n   sending X on tx2 ...\r\n" {let _ = Write::write(&mut tx1, &[*byte]); }
 
-    let _z = Write::write(&mut tx2,  &[b'Y']);          //embedded_io::Write
-    let  z = Read::read(&mut rx3, &mut buf_r).unwrap(); //embedded_io::Read
+    // Write  XYZ  and wait until the write is successful  X=88 Y=217 ? Z=218 ? y=121 z=122
+    let mut recv: [u8; 10] = [0; 10];
 
-    hprintln!("   received {:?} on rx3 ...", buf_r);
-    hprintln!("   received Result {:?}", z);
-    for byte in b"\r\n  received on rx3:" {let _ = Write::write(&mut tx1, &[*byte]); }
-    let _z = Write::write(&mut tx1, &buf_r);
-    let _z = Write::write(&mut tx1, &[b'\r']);
-    let _z = Write::write(&mut tx1, &[b'\n']);
+    writeln(&mut tx1, "sending Xyz on tx2 ...");
+    
+    // "Xyz" works, but with "XYZ" the Y and Z get mangled
 
+//    let bytes = "XyZ".as_bytes();
+    let bytes = "Xyz".as_bytes();
+    for byte in bytes {
+        hprintln!("{:?}", &[*byte]);
+        let _ = Write::write(&mut tx2, &[*byte]);
+       }
 
-    // Write  XYZ  and wait until the write is successful  X=88 Y=217 Z=218  y=121 z=122
-    let mut recv: [u8; 3] = [0; 3];
+//use core::ascii;
+//    let bytes = "Xyz".as_bytes();
+//    for byte in bytes {
+//        hprint!("send");
+//        let mut escaped = ascii::escape_default( *byte).next();
+//        hprintln!(" escaped: {:?}", escaped);            // really should handle error here
+//        let _ = Write::write(&mut tx2, &[escaped.unwrap()]);
+//       }
 
-    hprintln!("   sending Xyz on tx2 ...");
-    for byte in b"\r\n   sending Xyz on tx2 ...\r\n" {let _ = Write::write(&mut tx1, &[*byte]); }
+//    hprintln!("receive");
+  
+    recv[0] = match embedded_io::Read::read(&mut rx3, &mut  buf_r) { 
+        Ok(_v)   =>  buf_r[0],
+        Err(e) =>  {hprintln!("   rx2.read error {:?}", e);    
+                    0
+                   },
+    };
+    //recv[0] = buf_r[0];
+    hprintln!("x1 {:?}   {:?}", buf_r[0], recv[0]);
 
-    let xyz = b"Xyz";
-    // Something is strange here. "Xyz" works, but with "XYZ" the Y and Z get mangled
-    for byte in xyz {let _ = Write::write(&mut tx2, &[*byte]); }
-
-    let _z = Read::read(&mut rx3, &mut buf_r).unwrap();
-    recv[0] = buf_r[0];
-    let _z = Read::read(&mut rx3, &mut buf_r).unwrap(); 
+    let _z = Read::read(&mut rx3, &mut buf_r); 
     recv[1] = buf_r[0];
-    let  z = Read::read(&mut rx3, &mut buf_r).unwrap(); 
-    recv[2] = buf_r[0];
-    //let _z = Write::write(&mut tx1, &[buf_r[0]]); 
-    //let _z = Write::write(&mut tx1, &[recv[2]]); 
-    //let _z = Write::write(&mut tx1, &[recv[2]]); 
-    //let _z = Write::write(&mut tx1, &[b'Z']);
-    //let _z = Write::write(&mut tx1, &[xyz[2]]);
+    hprintln!("x2 {:?}   {:?}", buf_r[0], recv[1]);
 
-    hprintln!("   received {:?} on rx3 ...", recv);
-    hprintln!("   received Result {:?}", z);
-    for byte in b"\r\n  received on rx3:" {let _ = Write::write(&mut tx1, &[*byte]); }
-    for byte in recv {let _ = Write::write(&mut tx1, &[byte]); }
+    let  z = Read::read(&mut rx3, &mut buf_r); 
+    recv[2] = buf_r[0];
+    hprintln!("x3 {:?}   {:?}", buf_r[0], recv[2]);
+
+    let _z = Write::write(&mut tx1, &[recv[0]]); 
+    let _z = Write::write(&mut tx1, &[recv[1]]); 
+    let _z = Write::write(&mut tx1, &[recv[2]]); 
+  hprintln!("x4 {:?}",recv[2]);
+    let _z = Write::write(&mut tx1, &[b'Z']);
+  hprintln!("x5");
+    let _z = Write::write(&mut tx1, &[bytes[2]]);
+   // use core::str::from_utf8;
+    //hprintln!(" try utf8 {}", from_utf8(&[b'X']).unwrap() );
+    //hprintln!(" try utf8 {}", from_utf8(&[b'Y']).unwrap() );
+    //hprintln!(" try utf8 {}", from_utf8(&[b'Z']).unwrap() );
+
+    //hprintln!("   received Result {:?}", z);
+    writeln(&mut tx1, "  received on rx3:");
+    hprintln!("{:?}", recv);
+
+    for byte in recv {let _ = Write::write(&mut tx1, &[byte]);}
     let _z = Write::write(&mut tx1, &[b'\r']);
     let _z = Write::write(&mut tx1, &[b'\n']);
 

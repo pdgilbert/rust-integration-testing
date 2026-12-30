@@ -7,6 +7,10 @@
 //!  This does not give a very good test of buffered read and it is possible that chars are lost.
 
 //! Serial interface read GPS one usart and write on another usart to USB-TTL console (minicom).
+//! This just repeats the whole string as received. There is no attempt to
+//! parse the GPS sentences or check for valid date (eg $GPRMC,,A,...).
+//! where A is valid data and V is not valid.
+//! See example oled_gps for a simple check of data validity.
 //!
 //! usart1 connect the Tx pin (pa9  on bluepill) to the Rx pin of a serial-usb converter
 //! usart1 connect the Rx pin (pa10 on bluepill) to the Tx pin of a serial-usb converter

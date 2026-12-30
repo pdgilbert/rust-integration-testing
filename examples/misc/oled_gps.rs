@@ -1,4 +1,7 @@
-//!   NOT HARDWARE TESTED SINCE EMBEDDED-HAL V1.0.0 CHANGES
+//!  Hardware tested with embedded-hal v1.0.0, Dec, 2026
+//!      Works on bluepill  stm32f1xx_hal.
+//!      Works on blackpill f401  stm32f4xx_hal.
+//!
 //!  See echo_by_char.rs for comparison of serial examples.
 //!
 //! Read GPS on usart serial interface and display on OLED with i2c.
@@ -33,8 +36,7 @@ use cortex_m_rt::entry;
 use embedded_hal::delay::DelayNs;
 //use embedded_io::Read;
 
-//use core::fmt::Write;  // for writeln
-use cortex_m_semihosting::{hprintln, hprint};
+//use cortex_m_semihosting::{hprintln};
 
 //builtin include FONT_6X10, FONT_8X13, ....
 use embedded_graphics::{
@@ -628,14 +630,13 @@ fn to_str(x: &[u8]) -> &str {
 #[entry]
 
 fn main() -> ! {
-hprintln!("main");
+
     let (mut _tx_gps, mut rx_gps, i2c, mut delay) = setup(); //  GPS, i2c, delay
 
     let interface = I2CDisplayInterface::new(i2c);
-    let mut display = Ssd1306::new(interface, DisplaySize128x64, DisplayRotation::Rotate0)
+    let mut display = Ssd1306::new(interface, DisplaySize128x32, DisplayRotation::Rotate0)
         .into_buffered_graphics_mode();
 
-hprintln!("display.init");
     display.init().unwrap();
 
     // A symptom of improper DisplaySize setting can be clipping font on top and/or bottom.
@@ -654,24 +655,14 @@ hprintln!("display.init");
         .text_color(BinaryColor::On)
         .build();
 
-    let mut line1 = Text::new("oled_gps", Point::zero(), text_style);
-    let mut line2 = Text::new("----", Point::new(0, 20), text_style);
+    //let mut line1 = Text::new("oled_gps", Point::zero(), text_style);
+    let mut line1 = Text::new("oled_gps", Point::new(0, 10), text_style);
+    let     line2 = Text::new("----", Point::new(0, 20), text_style);
 
     line1.draw(&mut display).unwrap();
     line2.draw(&mut display).unwrap();
     display.flush().unwrap();
-
-hprintln!("delay.delay_ms(2000)");
     delay.delay_ms(2000);
-
-    // Would this approach in loop give smaller code? or faster?
-    // Need to avoid  mutable/immutable borrow.
-    line1.text = "oled_gps";
-    line1.draw(&mut display).unwrap();
-    line2.text = "zzzz";
-    line2.draw(&mut display).unwrap();
-    display.flush().unwrap();
-    delay.delay_ms(1000);
 
     //sentence length 80
     let mut sentence: heapless::Vec<u8, 80> = heapless::Vec::new();
@@ -679,14 +670,11 @@ hprintln!("delay.delay_ms(2000)");
     // but the type is not standard across hals, so that is messy, eg
     //let mut buffer: Result<u8, stm32f4xx_hal::nb::Error<stm32f4xx_hal::serial::Error>>;
 
-    //hprintln!("sentence at {} of {}", sentence.len(), sentence.capacity());  //0 of 80
-
     sentence.clear();
     let mut capture = false;
 
     //asm::bkpt();
 
-hprintln!("loop");
     loop {
         // see https://docs.rs/embedded-io/latest/embedded_io/trait.Read.html
         let buffer = rx_gps.read();
@@ -699,66 +687,71 @@ hprintln!("loop");
                          if buf  == 36  {//  $ is 36. start of a line (sentence) in GPS protocol
                              sentence.clear();
                              capture = true; //start capturing line
-                             //hprint!("C");
                          };
                          if capture {
                            if !sentence.push(buf).is_err() {
-               
-                             if buf == 13  {  //end of line (sentence). \r is 13, \n is 10
-                              //JUST TEST HERE THAT STATUS IS "A". BECAUSE PARSING IS TOO MUCH FOR THIS EXAMPLE
-                              hprintln!("{}", &sentence[7]);
-                              //let v =  &sentence.split([44]).collect();  //44=comma
-                              //hprintln!("{}", v[0] + " " + v[2]);
-                              if sentence.len() < 45 {  //discard sentence not long enough to parse and display
-                              //hprint!("X");
-                              } else {
-                                hprintln!("s");
+ 
+                             // at end of line (sentence) stop filing the sentence. Parse it and write to ssd
+                             if buf == 13  {  //end of line \r is 13, \n is 10
+                                // hprintln!("sentence: {:?}", to_str(&sentence));
+                                // The good way to do this would be to parse the sentence by split at commas
+                                // and then use all the fields correctly. But parsing is too much for a simple example.
+                                //Instead just use $GPRMC sentences here and check that status is "A" for valid data.
+                                //let parsed= sentence.split(',').collect();
+                                //hprintln!("{}", parsed);
+                                // let v =  &sentence.split_off();  //44=comma
+                                // hprintln!("{}", v[0] + " " + v[2]);
+                                //hprintln!("s");
                                 //hprintln!("sentence at {} of {}", sentence.len(), sentence.capacity());
                                 //hprintln!("read sentence {:?}", to_str(&sentence));
                                 //if sentence[0..6] == [36, 71, 80, 84, 88, 84]   //$GPTXT
                                 //if sentence[0..6] == [36, 71, 80, 82, 77, 67]   //$GPRMC
                                 //$GPRMC,125853.00,V,,,,,,,231226,,,N*73
-                                // the 3rd comma spareated field A=data valid, V=data not valid
+                                // the 3rd comma separated field A=data valid, V=data not valid
                                 //$GPGLL north ~ to_str(&sentence[7..19])  east ~ to_str(&sentence[19..33])
                                 //$GPRMC north = to_str(&sentence[19..31]) east = to_str(&sentence[32..45])
                                 //if to_str(&sentence[0..6]) == "$GPRMC"
-                                //hprintln!("{}", to_str(&sentence));
                                 
-                                if &sentence[0..6] == [36, 71, 80, 82, 77, 67] {// display  message id $GPRMC
-                                    hprint!("p");
-                                    //hprintln!("{}", to_str(&sentence[..]));
-                                    let north = to_str(&sentence[19..31]);
-                                    //hprintln!("north {}", north);
-                                    let east = to_str(&sentence[32..45]);
-                                    //hprintln!("east {}", east);
-                                    Text::new(north, Point::new(0, 0), text_style)
-                                        .draw(&mut display)
-                                        .unwrap();
-                                    Text::new(east, Point::new(0, 20), text_style)
-                                        .draw(&mut display)
-                                        .unwrap();
+                                //re NMEA see https://www.rfwireless-world.com/terminology/gps-nmea-sentences
+                                
+                                if (6 < sentence.len()) && (&sentence[0..6] == [36, 71, 80, 82, 77, 67]) {// message id $GPRMC
+                                    //hprintln!("p {}", to_str(&sentence[0..6]));
+
+                                    if (45 < sentence.len()) && ("A" == to_str(&[sentence[17]])) {  //$GPRMC A=data valid
+                                      //hprintln!("fix");
+                                      
+                                      display.clear(BinaryColor::Off).unwrap();
+                                      
+                                      //hprintln!("{}", to_str(&sentence[..]));
+                                      let north = to_str(&sentence[19..31]); // ddmm.mmmm
+                                      //hprintln!("north {}", north);
+                                      
+                                      let east = to_str(&sentence[32..45]);  //dddmm.mmmm
+                                      
+                                      Text::new(north, Point::new(0, 10), text_style)
+                                          .draw(&mut display)
+                                          .unwrap();
+                                      Text::new(east, Point::new(0, 20), text_style)
+                                          .draw(&mut display)
+                                          .unwrap();
+                                      // don't delay in outer loop, it corrupts sentence capture,
+                                      // but could pause here after a sentence is parsed and displayed.
+                                      // (just might skip a transmitted sentence.)
+                                      //delay.delay_ms(4000);
+                                    } else {
+                                      //hprintln!("no fix or sentence too short");
+                                      display.clear(BinaryColor::Off).unwrap();
+                                      line1.text = "   no fix   ";
+                                      line1.draw(&mut display).unwrap();
+                                     };
                                     display.flush().unwrap();
-                                    hprint!("f");
-                                    // don't delay in outer loop, it corrupts sentence captureion
-                                    // but could pause here after a sentence is parsed and displayed.
-                                    // (just might skip a transmitted sentence.)
-                                    //delay.delay_ms(4000);
-                                 };
                                 };
-                              let eq = "$GPRMC" == to_str(&sentence[0..6]);
-                              hprintln!("{}", eq);
-                              let eq = [36, 71, 80, 82, 77, 67] == &sentence[0..6];
-                              hprintln!("{}", eq);
-                              let eq = &sentence[0..6] == [36, 71, 80, 82, 77, 67];
-                              hprintln!("{}", eq);
-                              hprintln!("{}", to_str(&sentence));
-                              hprintln!("{:?}", &sentence);
-                              sentence.clear();
-                              capture = false;
-                              };  // end of buf == 13 else
+                                sentence.clear();
+                                capture = false;
+                                };  // end of buf == 13 else
                             };    // end push byte not err
-                           };     // end capture
-          } // end of Ok
-        }; // end of match buffer  
+                           }     // end of if capture
+          } // end of Ok(buf)
+         }; // end of match buffer  
     } // end of loop
 } // end of main
