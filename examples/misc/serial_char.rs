@@ -798,16 +798,17 @@ fn writeln(tx:&mut Tx<USART1>, s:&str) -> ()  {
    ()
 }
 
-//use core::fmt::NumBuffer;
-fn checkTrans<'a>(tx:&mut Tx<USART2>, rx:&mut Rx<USART3>, b:&'a u8) -> (bool,  u8)  {
-   // return 2-tuple (bool, u8) = T or F if b sent gets returned, and actual value returned
-   //let mut buf = NumBuffer::new();
-   //let r = b.format_into(&mut buf);
-   let mut buf_r: [u8; 1] = [0];
-   let _ = Write::write(tx, &[*b]);
-   let  z = Read::read(rx, &mut buf_r).unwrap(); 
-   (buf_r[0] == *b,  buf_r[0]) 
-}
+////use core::fmt::NumBuffer;
+// This uses <USART3> but stm32f4xx needs <USART6>
+//fn checkTrans<'a>(tx:&mut Tx<USART2>, rx:&mut Rx<USART3>, b:&'a u8) -> (bool,  u8)  {
+//   // return 2-tuple (bool, u8) = T or F if b sent gets returned, and actual value returned
+//   //let mut buf = NumBuffer::new();
+//   //let r = b.format_into(&mut buf);
+//   let mut buf_r: [u8; 1] = [0];
+//   let _ = Write::write(tx, &[*b]);
+//   let  z = Read::read(rx, &mut buf_r).unwrap(); 
+//   (buf_r[0] == *b,  buf_r[0]) 
+//}
 
 #[entry]
 fn main() -> ! {

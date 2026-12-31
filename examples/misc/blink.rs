@@ -58,7 +58,7 @@ pub trait LED: OutputPin {
     }
 }
 
-#[cfg(feature = "stm32f0xx")] //  eg  stm32f303x4
+#[cfg(feature = "stm32f0xx")] 
 use stm32f0xx_hal::{
     delay::Delay,
     gpio::{gpioc::PC13, Output, PushPull},
@@ -178,13 +178,23 @@ fn setup() -> (PC13<Output<PushPull>>, impl DelayNs) {
     let cp = CorePeripherals::take().unwrap();
     let p = Peripherals::take().unwrap();
 
-    // let clocks = rcc.cfgr.use_hse(25.MHz()).freeze();
-    let mut rcc = p.RCC.constrain().freeze(Config::hsi() .hclk(48.MHz()) .sysclk(48.MHz()) .pclk1(24.MHz()) .pclk2(24.MHz()) );
+    // This syntax is allowed, but constrain() is not needed (and does nothing?)
+    //let mut rcc = p.RCC.constrain().freeze(Config::hsi() .hclk(48.MHz()) .sysclk(48.MHz()) .pclk1(24.MHz()) .pclk2(24.MHz()) );
+
+    let mut rcc = p.RCC.freeze(Config::hsi() 
+             .hclk(48.MHz()) .sysclk(48.MHz()) .pclk1(24.MHz()) .pclk2(24.MHz()) );
 
     let gpioc = p.GPIOC.split(&mut rcc);
     let delay = cp.SYST.delay(&mut rcc.clocks);
     //let delay = p.TIM2.delay::<1000000_u32>(&mut rcc);
 
+    // Note that the next compiles but delay gets a clock with default settings,
+    //   *not* the settings being specified. 
+    //   Default settings may be chip/board specific, and values are not obvious.
+    //let mut rcc = p.RCC.constrain();
+    //let gpioc = p.GPIOC.split(&mut rcc);
+    //let delay = cp.SYST.delay(&mut rcc.clocks);
+    //rcc.freeze(Config::hsi() .hclk(48.MHz()) .sysclk(48.MHz()) .pclk1(24.MHz()) .pclk2(24.MHz()) );
 
     // return tuple  (led, delay)
     (
@@ -421,6 +431,18 @@ fn setup() -> (PC13<Output<PushPull>>, Delay) {
 #[entry]
 fn main() -> ! {
     let (mut led, mut delay) = setup();
+
+    // long on/off/on/off  to allow clock speed check
+    let _r = led.off();
+    delay.delay_ms(10000_u32);  // off for at least 10s before starting
+    let _r = led.on();
+    delay.delay_ms(10000_u32);  // on for at 10s 
+    let _r = led.off();
+    delay.delay_ms(10000_u32); // off for at 10s 
+    let _r = led.on();
+    delay.delay_ms(60000_u32);  // on for at 60s 
+    let _r = led.off();
+    delay.delay_ms(10000_u32); // off for at least 10s before starting loop 
 
     let on: u32  = 1000;
     let off: u32 = 3000;

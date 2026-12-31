@@ -176,9 +176,10 @@ impl LED for PB15<Output<PushPull>> {}
 fn setup() -> (impl LED, impl LED, impl LED, Delay) {
     let cp = CorePeripherals::take().unwrap();
     let p = Peripherals::take().unwrap();
-    let mut rcc = p.RCC.constrain();
-    let delay = cp.SYST.delay(&mut rcc.clocks);
+    let mut rcc = p.RCC.freeze(Config::hsi() 
+             .hclk(48.MHz()) .sysclk(48.MHz()) .pclk1(24.MHz()) .pclk2(24.MHz()) );
 
+    let delay = cp.SYST.delay(&mut rcc.clocks);
     let gpiob = p.GPIOB.split(&mut rcc);
 
     rcc.freeze(

@@ -68,7 +68,7 @@ pub trait LED: OutputPin {
 
 
 
-#[cfg(feature = "stm32f0xx")] //  eg  stm32f303x4
+#[cfg(feature = "stm32f0xx")] 
 use stm32f0xx_hal::{
     delay::Delay,
     gpio::{gpioc::PC13, Output, PushPull},
@@ -180,18 +180,15 @@ impl LED for PC13<Output<PushPull>>{}
 fn setup() -> (impl LED, impl DelayNs) {
     let cp = CorePeripherals::take().unwrap();
     let p = Peripherals::take().unwrap();
-    let mut rcc = p.RCC.constrain();
+
+    // This syntax is allowed, but constrain() is not needed (and does nothing?)
+    //let mut rcc = p.RCC.constrain().freeze(Config::hsi() .hclk(48.MHz()) .sysclk(48.MHz()) .pclk1(24.MHz()) .pclk2(24.MHz()) );
+
+    let mut rcc = p.RCC.freeze(Config::hsi() 
+             .hclk(48.MHz()) .sysclk(48.MHz()) .pclk1(24.MHz()) .pclk2(24.MHz()) );
 
     let gpioc = p.GPIOC.split(&mut rcc);
     let delay = cp.SYST.delay(&mut rcc.clocks);
-
-    rcc.freeze(
-        Config::hsi()
-           .hclk(48.MHz())
-            .sysclk(48.MHz())
-            .pclk1(24.MHz())
-            .pclk2(24.MHz()),
-    );
 
     // return tuple  (led, delay)
     (
@@ -436,8 +433,21 @@ fn main() -> ! {
 
     led.blink_ok(&mut delay); // blink OK to indicate setup complete and main started.
 
-    let on: u32  = 10; // on for 10 ms
+    // long on/off/on/off  to allow clock speed check
+    let _r = led.off();
+    delay.delay_ms(10000_u32);  // off for at least 10s before starting
+    let _r = led.on();
+    delay.delay_ms(10000_u32);  // on for at 10s 
+    let _r = led.off();
+    delay.delay_ms(10000_u32); // off for at 10s 
+    let _r = led.on();
+    delay.delay_ms(60000_u32);  // on for at 60s 
+    let _r = led.off();
+    delay.delay_ms(10000_u32); // off for at least 10s before starting loop 
+
+    let on: u32  = 1000; // on for  1 s
     let off: u32 = 3000; //off for  3 s
+
 
     // blink LED and sleep
     loop {

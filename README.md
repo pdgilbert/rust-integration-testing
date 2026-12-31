@@ -43,7 +43,7 @@ Different MCUs and boards have different hardware capabilities and the hal crate
 To accommodate these differences there are setup functions for each board/MCU. 
 These pass a standardized set of devices to the application code. The standardized set (serial ports, 
 I2C pins, ...) is organized to reduce  hardware changes in my testing. 
-The setup is selected by environment variables discussed further below.
+This software setup is selected by environment variables discussed further below.
 
 The examples in `examples/misc` mostly contain their own copy of the setup functions, so they are
 self contained  and easier to read. 
@@ -52,14 +52,15 @@ support and help maintain consistence for hardware testing.
 
 ## Hardware Notes
 
-No automatic attempt is made to link/flash/run/debug.  The repository includes files to do this 
+No automatic attempt is yet made to link/flash/run/debug.  The repository includes files to do this 
 (e.g. `.cargo/config` and `memory.x`) but these are not used in the github workflows.
-A very brief indication of how to do these is further below.
+A very brief indication of how to run examples is further below.
+See [Runners](Runners.md) for details on the hardware setup for each example.
 
 Many examples have been tested on hardware at some stage, but not always with the current 
 version of software. (Any test with the board marked as `none-` means I do not have a
 board and so it is certain I have not tested on hardware.) 
-Some of the examples contain notes about hardware testing.
+Some of the examples contain comments with notes about hardware testing.
 
 ## Testing Strategies
 
