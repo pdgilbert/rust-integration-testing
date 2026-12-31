@@ -487,6 +487,10 @@ name = "blink3"
 path = "examples/misc/blink3.rs"
 
 [[example]]
+name = "blink_check"
+path = "examples/misc/blink_check.rs"
+
+[[example]]
 name = "dht"
 path = "examples/misc/dht.rs"
 
