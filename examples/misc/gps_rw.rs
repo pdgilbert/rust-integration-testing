@@ -109,8 +109,8 @@ fn setup_from_dp(dp: Peripherals) -> (Tx<USART1>, Rx<USART1>, Tx<USART2>, Rx<USA
     //let mut gpiob = dp.GPIOB.split(&mut rcc);
     let (tx2, rx2) = Serial::new(
         dp.USART2,
-        (   gpioa.pa2.into_alternate_push_pull(&mut gpioa.crl), //tx CHANGED FROM pb10  for GPS rx
-            gpioa.pa3,                                          //rx CHANGED FROM pb11  for GPS tx
+        (   gpioa.pa2.into_alternate_push_pull(&mut gpioa.crl), 
+            gpioa.pa3,                                          
         ),
         Config::default().baudrate(9_600.bps()),
         &mut rcc,
@@ -207,8 +207,6 @@ fn setup_from_dp(dp: Peripherals) -> (Tx<USART1>, Rx<USART1>, Tx<USART2>, Rx<USA
     .unwrap()
     .split();
 
-    // this probably needs fix here. rx2.read() stalls and does not return.
-    //p.USART2.cr1.modify(|_,w| w.rxneie().set_bit());  //need RX interrupt?
     let (tx2, rx2) = Serial::new(
         dp.USART2,
         (

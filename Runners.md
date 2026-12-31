@@ -33,12 +33,16 @@ Full runner names are constructed from segments with meanings:
 * ssd.i2c1_PB8.PB9      - ssd oled display on I2C1 with PB8 for SCL, PB9 for SDA
 * aht10.i2c2_PB10.PB3   - aht10 sensor on IC2 with PB10 for SCL, PB3 for SDA
 * con_usart1_PA9.PA10   - serial console (e.g. minicom)via usb-ttl dongle to USART1 with Tx pin PA9 to doggle Rx and Rx pin PA10 to doggle Tx
-* gps_usart3_PB10.PB11  - gps on USART3 with pb10 for MCU Tx to GPS Rx, pb11 for MCU Rx from GPS Tx
+* gps_usart2_PA2.PA3    - gps on USART2 with pa2 for MCU Tx to GPS Rx, pa3 for MCU Rx from GPS Tx
 * sx127x_spi1_PA5.PA6.PA7 - LoRa sx127x on spi1 with pa5 for sck, pa6 for miso, pa7 for mosi
 * spiext_PA11.PB0.PB1.PA1 - SpiExt with cs on pa11, busy on pb0, reaady on pb1, reset on pa1
 * usart2_PA2.PA3-X-usart3_PB10.PB11 - cross connect USART2 to USART3: pa2 to pb11 and pa3 to pb10.
 
-##  List of Runners:  Name, Description, Configuration, and Status
+### Conflicts
+* usart2 on PA2.PA3  for gps vs cross connect, so S2 with S3 and S4 below.
+
+
+## List of Runners:  Name, Description, Configuration, and Status
 
 Note the status indicated here is not as complete or current as comments in the example code.
 
@@ -49,6 +53,18 @@ Note the status indicated here is not as complete or current as comments in the 
  **  nickname    compiles  runs   Runner name          
 
 ### misc/
+* blink.rs 
+    ** f1-S0   yes  yes   stm32f1
+    ** f4-S0   yes  yes   stm32f4 
+* blink_check.rs 
+    ** f1-S0   yes  yes   stm32f1
+    ** f4-S0   yes  yes   stm32f4 
+* blink_impl.rs
+    ** f1-S0   yes  yes   stm32f1
+    ** f4-S0   yes  yes   stm32f4 
+* blink3.rs
+    ** f1-S0p  yes  yes   stm32f1-leds_PB13.PB14.PB15
+    ** f4-S0p  yes  yes   stm32f4-leds_PB13.PB14.PB15
  
 * echo_by_char  serial console (e.g. minicom) via usb-ttl dongle to USART1 with Tx pin PA9 to doggle Rx and Rx pin PA10 to doggle Tx
     ** f1-S1   yes   no   stm32f1-con_usart1_PA9.PA10
@@ -69,22 +85,13 @@ Note the status indicated here is not as complete or current as comments in the 
     ** f1-S2     draft    stm32f1-con_usart1_PA9.PA10-usart2_PA2.PA3-X-usart3_PB10.PB11
     ** f4-S2     draft    stm32f4-con_usart1_PA9.PA10-usart2_PA2.PA3-X-usart6_PA11.PA12
 * gps_rw 
-    ** f1-S3   yes  yes  stm32f1-con_usart1_PA9.PA10-gps_usart3_PA2.PA3 NOTE CHANGE from PB10.PB11
-    ** f4-S3   yes  bugs  sstm32f4-con_usart1_PA9.PA10-gps_usart2_PA2.PA3
+    ** f1-S3   yes  yes   stm32f1-con_usart1_PA9.PA10-gps_usart2_PA2.PA3
+    ** f4-S3   yes  bugs  stm32f4-con_usart1_PA9.PA10-gps_usart2_PA2.PA3
 * oled_gps
-    ** f1-S4             stm32f1-ssd.i2c2_PB10.PB11-gps_usart2_PA2.PA3 
-    ** f4-S4             stm32f4-ssd.i2c2_PB10.PB3-gps_usart2_PA2.PA3
+    ** f1-S4              stm32f1-ssd.i2c2_PB10.PB11-gps_usart2_PA2.PA3 
+    ** f4-S4              stm32f4-ssd.i2c2_PB10.PB3-gps_usart2_PA2.PA3
 
 * battery_monitor_ads1015.rs
-* blink.rs 
-    ** f1-S0   yes  yes   stm32f1
-    ** f4-S0   yes  yes   stm32f4 
-* blink_impl.rs
-    ** f1-S0   yes  yes   stm32f1
-    ** f4-S0   yes  yes   stm32f4 
-* blink3.rs
-    ** f1-S0   yes  yes   stm32f1-leds_PB13.PB14.PB15
-    ** f4-S0   yes  yes   stm32f4-leds_PB13.PB14.PB15
 * dht.rs
 * digi_pot.rs
 * ds18b20.rs
@@ -166,7 +173,7 @@ Note the status indicated here is not as complete or current as comments in the 
 
 ### radio-sx127x/
 
-* lora_spi_gps (uses setup in src/setup)
+* lora_spi_gps (uses setup in src/setup) POSSIBLY CHANGE GPS TO AS ABOVE
     ** f1-S5             stm32f1-gps_usart1_PA9.PA10-sx127x_spi1_PA5.PA6.PA7-spiext_PA11.PB0.PB1.PA1
     ** f4-S5             stm32f4-gps_usart1_PA9.PA10-sx127x_spi1_PA5.PA6.PA7-spiext_PA4.PB4.PB5.PA1
 * lora_spi_receive.rs
